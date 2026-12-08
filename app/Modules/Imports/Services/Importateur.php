@@ -1,0 +1,381 @@
+<?php
+
+namespace App\Modules\Imports\Services;
+
+use App\Commun\Erreurs\ErreurMetier;
+use App\Commun\Texte;
+use App\Modules\Achats\Models\Fournisseur;
+use App\Modules\Achats\Services\Fournisseurs;
+use App\Modules\Catalogue\Models\Article;
+use App\Modules\Catalogue\Models\Famille;
+use App\Modules\Catalogue\Models\Unite;
+use App\Modules\Catalogue\Services\Catalogue;
+use App\Modules\Parc\Models\Vehicule;
+use App\Modules\Parc\Services\Flotte;
+use App\Modules\Socle\Models\Site;
+use App\Modules\Socle\Securite\Connecte;
+use App\Modules\Socle\Services\Journal;
+use App\Modules\Stock\Services\Emplacements;
+use App\Modules\Stock\Services\Mouvements;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * Import de données depuis Excel ou CSV : familles, articles, fournisseurs, véhicules, stock initial.
+ *
+ * Règles :
+ *  - « tout ou rien » : s'il y a la moindre erreur, rien n'est enregistré ; le rapport donne chaque erreur avec son
+ *    numéro de ligne dans le fichier ;
+ *  - une simulation (par défaut) fait exactement les mêmes contrôles sans rien enregistrer ;
+ *  - ce qui existe déjà (même code, même référence, même immatriculation) est ignoré, jamais écrasé ;
+ *  - chaque ligne passe par les mêmes règles que la saisie à l'écran (mêmes services, mêmes droits, même journal).
+ */
+class Importateur
+{
+    /** Colonnes reconnues par type : nom interne => [en-têtes acceptés], « * » = obligatoire. */
+    public const COLONNES = [
+        'familles' => [
+            'code*' => ['code', 'code_famille'], 'nom*' => ['nom', 'libelle', 'designation'],
+            'parent' => ['parent', 'famille_parente', 'code_parent'],
+        ],
+        'articles' => [
+            'reference*' => ['reference', 'ref', 'code_article', 'code'], 'designation*' => ['designation', 'libelle', 'nom'],
+            'unite*' => ['unite', 'code_unite'], 'famille' => ['famille', 'code_famille', 'sous_famille'],
+            'type' => ['type', 'type_article'], 'suivi' => ['suivi', 'mode_suivi'], 'perissable' => ['perissable'],
+            'marque' => ['marque'], 'modele' => ['modele'], 'code_barres' => ['code_barres', 'ean', 'gencod'],
+            'anciens_codes' => ['anciens_codes', 'ancien_code', 'codes'],
+        ],
+        'fournisseurs' => [
+            'code*' => ['code', 'code_fournisseur'], 'nom*' => ['nom', 'raison_sociale', 'fournisseur'], 'nif' => ['nif'],
+            'telephone' => ['telephone', 'tel'], 'email' => ['email', 'e_mail', 'courriel'], 'adresse' => ['adresse'],
+            'contact' => ['contact'], 'delai_jours' => ['delai_jours', 'delai', 'delai_livraison'],
+        ],
+        'vehicules' => [
+            'immatriculation*' => ['immatriculation', 'immat'], 'site*' => ['site', 'code_site'], 'marque*' => ['marque'],
+            'modele' => ['modele'], 'type' => ['type', 'type_vehicule'], 'energie' => ['energie', 'carburant'], 'annee' => ['annee'],
+            'kilometrage' => ['kilometrage', 'km', 'compteur'], 'capacite_reservoir' => ['capacite_reservoir', 'reservoir'],
+            'numero_chassis' => ['numero_chassis', 'chassis'], 'date_mise_service' => ['date_mise_service', 'mise_en_service'],
+        ],
+        'stock_initial' => [
+            'site*' => ['site', 'code_site'], 'reference*' => ['reference', 'ref', 'code_article', 'article'],
+            'quantite*' => ['quantite', 'qte', 'stock'], 'emplacement' => ['emplacement', 'code_emplacement'],
+            'lot' => ['lot', 'numero_lot'], 'date_peremption' => ['date_peremption', 'peremption'],
+            'numero_serie' => ['numero_serie', 'serie', 'sn'], 'prix_unitaire' => ['prix_unitaire', 'prix', 'cout_unitaire', 'pu'],
+        ],
+    ];
+
+    /** Exemple affiché dans le modèle à télécharger. */
+    public const EXEMPLES = [
+        'familles' => ['CABLES', 'Câbles et fibres', ''],
+        'articles' => ['CAB-FO-12', 'Câble fibre optique 12 brins', 'M', 'CABLES', 'CONSOMMABLE', 'AUCUN', 'non', 'Prysmian', '', '', 'ANC-0045'],
+        'fournisseurs' => ['HUAWEI', 'Huawei Technologies Congo', 'M2006110000123A', '+242 06 000 00 00', 'contact@exemple.cg',
+            'Brazzaville', 'M. Exemple', '30'],
+        'vehicules' => ['123-AB-4', 'BZV-MAG', 'Toyota', 'Hilux', 'PICKUP', 'DIESEL', '2022', '45000', '80', '', '15/01/2022'],
+        'stock_initial' => ['BZV-MAG', 'CAB-FO-12', '2000', 'GENERAL', '', '', '', '850'],
+    ];
+
+    public function __construct(
+        private readonly Journal $journal,
+        private readonly Catalogue $catalogue,
+        private readonly Fournisseurs $fournisseurs,
+        private readonly Flotte $flotte,
+        private readonly Mouvements $mouvements,
+    ) {}
+
+    /** Modèle CSV (séparateur « ; », UTF-8 avec BOM : Excel l'ouvre directement avec les accents). */
+    public static function modele(string $type): string
+    {
+        $entetes = array_map(fn ($c) => str_ends_with($c, '*') ? rtrim($c, '*').' (*)' : $c, array_keys(self::COLONNES[$type]));
+
+        return "\u{FEFF}".implode(';', $entetes)."\r\n".implode(';', array_map(
+            fn ($v) => str_contains($v, ';') ? '"'.$v.'"' : $v, self::EXEMPLES[$type]))."\r\n";
+    }
+
+    public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer): array
+    {
+        [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal);
+        $correspondance = self::correspondance($type, $entetes);
+        $donnees = [];
+        foreach ($lignes as $numero => $brute) {
+            $donnees[$numero] = array_map(fn ($entete) => trim($brute[$entete] ?? ''), $correspondance);
+        }
+        $rapport = ['type' => $type, 'fichier' => $nomOriginal, 'simulation' => ! $appliquer, 'lignes_lues' => count($donnees),
+            'creees' => 0, 'ignorees' => 0, 'erreurs' => [], 'avertissements' => [], 'bons' => []];
+
+        DB::beginTransaction();
+        try {
+            match ($type) {
+                'familles' => $this->familles($c, $donnees, $rapport),
+                'articles' => $this->articles($c, $donnees, $rapport),
+                'fournisseurs' => $this->fournisseursDe($c, $donnees, $rapport),
+                'vehicules' => $this->vehicules($c, $donnees, $rapport),
+                'stock_initial' => $this->stockInitial($c, $donnees, $rapport),
+            };
+            usort($rapport['erreurs'], fn ($a, $b) => $a['ligne'] <=> $b['ligne']);
+            $rapport['applique'] = $appliquer && $rapport['erreurs'] === [];
+            if ($rapport['applique']) {
+                $this->journal->ecrire($c->id(), 'IMPORT', 'import', null,
+                    apres: ['type' => $type, 'fichier' => $nomOriginal, 'creees' => $rapport['creees'], 'ignorees' => $rapport['ignorees']]);
+                DB::commit();
+            } else {
+                DB::rollBack();
+            }
+        } catch (Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+        if (! $rapport['applique']) {
+            $rapport['bons'] = [];          // numéros provisoires : rien n'a été enregistré
+        }
+
+        return $rapport;
+    }
+
+    /** @return array<string, string> [colonne interne => en-tête du fichier] */
+    private static function correspondance(string $type, array $entetes): array
+    {
+        $resultat = [];
+        $manquantes = [];
+        foreach (self::COLONNES[$type] as $colonne => $alias) {
+            $nom = rtrim($colonne, '*');
+            $trouve = collect($alias)->first(fn ($a) => in_array($a, $entetes, true));
+            if ($trouve !== null) {
+                $resultat[$nom] = $trouve;
+            } elseif (str_ends_with($colonne, '*')) {
+                $manquantes[] = $nom;
+            }
+        }
+        if ($manquantes !== []) {
+            throw ErreurMetier::regle('COLONNES_MANQUANTES', 'Colonnes obligatoires absentes du fichier : '.implode(', ', $manquantes)
+                .'. Téléchargez le modèle pour voir les en-têtes attendus.', $manquantes);
+        }
+
+        return $resultat;
+    }
+
+    /** Exécute une ligne dans son propre point de sauvegarde ; une erreur est notée et n'arrête pas les suivantes. */
+    private static function ligne(int $numero, array &$rapport, callable $action): void
+    {
+        try {
+            DB::transaction($action);
+        } catch (ErreurMetier $e) {
+            $rapport['erreurs'][] = ['ligne' => $numero, 'code' => $e->codeErreur, 'message' => $e->getMessage()];
+        } catch (ValidationException $e) {
+            $rapport['erreurs'][] = ['ligne' => $numero, 'code' => 'DONNEES_INVALIDES', 'message' => collect($e->errors())->flatten()->implode(' ')];
+        } catch (\InvalidArgumentException $e) {
+            $rapport['erreurs'][] = ['ligne' => $numero, 'code' => 'VALEUR_INVALIDE', 'message' => $e->getMessage()];
+        } catch (QueryException $e) {
+            $rapport['erreurs'][] = ['ligne' => $numero, 'code' => 'REFUS_BASE', 'message' => 'Donnée refusée par la base : vérifiez les longueurs et valeurs.'];
+        }
+    }
+
+    private static function obligatoire(array $l, string ...$champs): void
+    {
+        foreach ($champs as $champ) {
+            if (($l[$champ] ?? '') === '') {
+                throw new \InvalidArgumentException("La colonne « {$champ} » est vide.");
+            }
+        }
+    }
+
+    private static function choix(?string $valeur, array $permis, string $defaut, string $colonne): string
+    {
+        if ($valeur === null || trim($valeur) === '') {
+            return $defaut;
+        }
+        $v = strtoupper(str_replace([' ', '-'], '_', Texte::pourRecherche($valeur)));
+        if (! in_array($v, $permis, true)) {
+            throw new \InvalidArgumentException("« {$valeur} » n'est pas permis pour « {$colonne} » (".implode(', ', $permis).').');
+        }
+
+        return $v;
+    }
+
+    private static function site(string $code): Site
+    {
+        return Site::where('code', Texte::code($code))->first()
+            ?? throw new \InvalidArgumentException("Site « {$code} » inconnu.");
+    }
+
+    // ------------------------------------------------------------------ familles
+    private function familles(Connecte $c, array $donnees, array &$rapport): void
+    {
+        $c->droits()->exiger('catalogue.referentiels.gerer');
+        // Les familles mères d'abord, pour que les sous-familles du même fichier trouvent leur parent.
+        uasort($donnees, fn ($a, $b) => ($a['parent'] ?? '') === '' ? -1 : (($b['parent'] ?? '') === '' ? 1 : 0));
+        foreach ($donnees as $numero => $l) {
+            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
+                self::obligatoire($l, 'code', 'nom');
+                if (Famille::where('code', Texte::code($l['code']))->exists()) {
+                    $rapport['ignorees']++;
+
+                    return;
+                }
+                $parent = null;
+                if (($l['parent'] ?? '') !== '') {
+                    $parent = Famille::where('code', Texte::code($l['parent']))->value('id')
+                        ?? throw new \InvalidArgumentException("Famille parente « {$l['parent']} » inconnue.");
+                }
+                $this->catalogue->creerFamille($c, ['code' => $l['code'], 'nom' => $l['nom'], 'parent_id' => $parent]);
+                $rapport['creees']++;
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ articles
+    private function articles(Connecte $c, array $donnees, array &$rapport): void
+    {
+        $c->droits()->exiger('catalogue.articles.gerer');
+        foreach ($donnees as $numero => $l) {
+            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
+                self::obligatoire($l, 'reference', 'designation', 'unite');
+                if (Article::where('reference', Texte::code($l['reference']))->exists()) {
+                    $rapport['ignorees']++;
+
+                    return;
+                }
+                $unite = Unite::where('code', Texte::code($l['unite']))->value('id')
+                    ?? throw new \InvalidArgumentException("Unité « {$l['unite']} » inconnue.");
+                $famille = null;
+                if (($l['famille'] ?? '') !== '') {
+                    $famille = Famille::where('code', Texte::code($l['famille']))->value('id')
+                        ?? throw new \InvalidArgumentException("Famille « {$l['famille']} » inconnue (importez d'abord les familles).");
+                }
+                $suivi = self::choix($l['suivi'] ?? null, ['AUCUN', 'SERIE', 'LOT', 'NON'], 'AUCUN', 'suivi');
+                $codes = array_values(array_filter(array_map('trim', preg_split('/[|;,]/', $l['anciens_codes'] ?? ''))));
+                $this->catalogue->creerArticle($c, [
+                    'reference' => $l['reference'], 'designation' => $l['designation'], 'unite_id' => $unite, 'famille_id' => $famille,
+                    'type_article' => self::choix($l['type'] ?? null, ['CONSOMMABLE', 'EQUIPEMENT', 'OUTILLAGE', 'PIECE_VEHICULE'], 'CONSOMMABLE', 'type'),
+                    'mode_suivi' => $suivi === 'NON' ? 'AUCUN' : $suivi,
+                    'perissable' => Lecteur::booleen($l['perissable'] ?? ''),
+                    'marque' => $l['marque'] ?? null, 'modele' => $l['modele'] ?? null,
+                    'code_barres' => ($l['code_barres'] ?? '') ?: null,
+                    'codes' => array_map(fn ($code) => ['code' => $code, 'origine' => 'ANCIEN'], $codes),
+                ]);
+                $rapport['creees']++;
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ fournisseurs
+    private function fournisseursDe(Connecte $c, array $donnees, array &$rapport): void
+    {
+        $c->droits()->exiger('achats.fournisseurs.gerer');
+        foreach ($donnees as $numero => $l) {
+            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
+                self::obligatoire($l, 'code', 'nom');
+                if (Fournisseur::where('code', Texte::code($l['code']))->exists()) {
+                    $rapport['ignorees']++;
+
+                    return;
+                }
+                if (($l['email'] ?? '') !== '' && ! filter_var($l['email'], FILTER_VALIDATE_EMAIL)) {
+                    throw new \InvalidArgumentException("Adresse e-mail « {$l['email']} » invalide.");
+                }
+                $delai = Lecteur::nombre($l['delai_jours'] ?? null);
+                $this->fournisseurs->creer($c, [
+                    'code' => $l['code'], 'nom' => $l['nom'], 'nif' => $l['nif'] ?? null, 'telephone' => $l['telephone'] ?? null,
+                    'email' => ($l['email'] ?? '') ?: null, 'adresse' => $l['adresse'] ?? null, 'contact' => $l['contact'] ?? null,
+                    'delai_jours' => $delai === null ? null : (int) $delai,
+                ]);
+                $rapport['creees']++;
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ véhicules
+    private function vehicules(Connecte $c, array $donnees, array &$rapport): void
+    {
+        foreach ($donnees as $numero => $l) {
+            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
+                self::obligatoire($l, 'immatriculation', 'site', 'marque');
+                if (Vehicule::where('immatriculation', Flotte::immatriculation($l['immatriculation']))->exists()) {
+                    $rapport['ignorees']++;
+
+                    return;
+                }
+                $km = Lecteur::nombre($l['kilometrage'] ?? null);
+                $annee = Lecteur::nombre($l['annee'] ?? null);
+                $this->flotte->creerVehicule($c, array_filter([
+                    'immatriculation' => $l['immatriculation'], 'site_id' => self::site($l['site'])->id, 'marque' => $l['marque'],
+                    'modele' => ($l['modele'] ?? '') ?: null,
+                    'type_vehicule' => self::choix($l['type'] ?? null, ['VL', 'PICKUP', 'CAMION', 'MOTO', 'ENGIN'], 'VL', 'type'),
+                    'energie' => self::choix($l['energie'] ?? null, ['DIESEL', 'ESSENCE', 'GASOIL'], 'DIESEL', 'énergie') === 'ESSENCE' ? 'ESSENCE' : 'DIESEL',
+                    'annee' => $annee === null ? null : (int) $annee, 'kilometrage' => $km === null ? 0 : (int) $km,
+                    'capacite_reservoir' => Lecteur::nombre($l['capacite_reservoir'] ?? null),
+                    'numero_chassis' => ($l['numero_chassis'] ?? '') ?: null, 'date_mise_service' => Lecteur::date($l['date_mise_service'] ?? null),
+                ], fn ($v) => $v !== null));
+                $rapport['creees']++;
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ stock initial
+    /**
+     * Un bon d'entrée « stock initial » par site, avec toutes ses lignes. Pour un article suivi par série, une ligne du
+     * fichier par appareil (quantité 1 et son numéro) : les appareils d'un même article et emplacement sont regroupés.
+     */
+    private function stockInitial(Connecte $c, array $donnees, array &$rapport): void
+    {
+        $parSite = [];
+        foreach ($donnees as $numero => $l) {
+            try {
+                self::obligatoire($l, 'site', 'reference', 'quantite');
+                $site = self::site($l['site']);
+                $code = Texte::code($l['reference']);
+                $article = Article::where('reference', $code)->first()
+                    ?? Article::whereKey(DB::table('catalogue.codes_articles')->where('code', $code)->value('article_id'))->first()
+                    ?? throw new \InvalidArgumentException("Article « {$l['reference']} » inconnu.");
+                $emplacement = null;
+                if (Texte::code($l['emplacement'] ?? '') === 'GENERAL') {
+                    $emplacement = Emplacements::general($site->id)->id;        // créé au besoin, comme à la saisie
+                } elseif (($l['emplacement'] ?? '') !== '') {
+                    $emplacement = DB::table('stock.emplacements')->where('site_id', $site->id)->where('code', Texte::code($l['emplacement']))->value('id')
+                        ?? throw new \InvalidArgumentException("Emplacement « {$l['emplacement']} » inconnu sur le site {$site->code}.");
+                }
+                $quantite = Lecteur::nombre($l['quantite']);
+                $serie = ($l['numero_serie'] ?? '') !== '' ? $l['numero_serie'] : null;
+                if ($serie !== null && (float) $quantite !== 1.0) {
+                    throw new \InvalidArgumentException('Avec un numéro de série, la quantité est 1 : une ligne par appareil.');
+                }
+                $prix = Lecteur::nombre($l['prix_unitaire'] ?? null);
+                $lot = ($l['lot'] ?? '') ?: null;
+                $cle = $serie !== null ? "{$article->id}|{$emplacement}|serie|{$prix}" : "{$numero}";
+                $ligne = &$parSite[$site->id]['lignes'][$cle];
+                $ligne ??= ['article_id' => $article->id, 'quantite' => 0, 'emplacement_id' => $emplacement, 'lot' => $lot,
+                    'date_peremption' => Lecteur::date($l['date_peremption'] ?? null), 'series' => [],
+                    'prix_unitaire' => $prix === null ? null : (float) $prix, 'premiere_ligne' => $numero];
+                $ligne['quantite'] += (float) $quantite;
+                if ($serie !== null) {
+                    $ligne['series'][] = $serie;
+                }
+                unset($ligne);
+                $parSite[$site->id]['site'] = $site;
+                $parSite[$site->id]['numeros'][] = $numero;
+            } catch (\InvalidArgumentException $e) {
+                $rapport['erreurs'][] = ['ligne' => $numero, 'code' => 'VALEUR_INVALIDE', 'message' => $e->getMessage()];
+            }
+        }
+        foreach ($parSite as $groupe) {
+            $premiere = min($groupe['numeros']);
+            self::ligne($premiere, $rapport, function () use ($c, $groupe, &$rapport) {
+                $bon = $this->mouvements->saisirEntree($c, [
+                    'site_id' => $groupe['site']->id,
+                    'nature' => 'STOCK_INITIAL',
+                    'commentaire' => 'Reprise du stock initial par import de fichier',
+                    'confirmer_doublon' => true,
+                    'lignes' => array_values(array_map(function ($l) {
+                        unset($l['premiere_ligne']);
+                        $l['quantite'] = (string) $l['quantite'];
+
+                        return $l;
+                    }, $groupe['lignes'])),
+                ]);
+                $rapport['creees'] += count($groupe['numeros']);
+                $rapport['bons'][] = ['site' => $groupe['site']->code, 'numero' => $bon->numero, 'lignes' => count($groupe['numeros'])];
+            });
+        }
+    }
+}

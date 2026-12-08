@@ -1,0 +1,544 @@
+=== tests\Feature\Achats\AchatsTest.php
+
+   PASS  Tests\Feature\Achats\AchatsTest
+  ิฃ๔ fournisseurs                                                                                   192.98s  
+  ิฃ๔ cycle saisie validation receptions en deux fois                                                284.16s  
+  ิฃ๔ reliquat annulation du bon d entree et cloture                                                 268.70s  
+  ิฃ๔ reception avec lots et numeros de serie                                                        224.52s  
+  ิฃ๔ retards controles et perimetre                                                                 227.13s  
+
+  Tests:    5 passed (93 assertions)
+  Duration: 1198.88s
+
+
+
+=== tests\Feature\Catalogue\CatalogueTest.php
+
+   PASS  Tests\Feature\Catalogue\CatalogueTest
+  ิฃ๔ unites livrees et creation                                                                      99.71s  
+  ิฃ๔ familles sur deux niveaux                                                                      114.45s  
+  ิฃ๔ creer un article normalise et journalise                                                       105.08s  
+  ิฃ๔ un code designe un seul article                                                                110.42s  
+  ิฃ๔ recherche sans accents et mots dans le desordre                                                133.23s  
+  ิฃ๔ une famille inclut ses sous familles                                                           142.74s  
+  ิฃ๔ recherche par code douchette                                                                   120.03s  
+  ิฃ๔ un article perissable est suivi par lot                                                        107.22s  
+  ิฃ๔ desactiver un article le retire des listes                                                     125.92s  
+  ิฃ๔ codes alternatifs ajout et retrait                                                             122.51s  
+  ิฃ๔ un article utilise ne change plus d unite ni de suivi                                          139.16s  
+  ิฃ๔ consultation ouverte gestion reservee                                                          128.50s  
+  ิฃ๔ roles standards recoivent les permissions du catalogue                                         132.87s  
+
+  Tests:    13 passed (103 assertions)
+  Duration: 1582.84s
+
+
+
+=== tests\Feature\Commun\SanteTest.php
+
+   PASS  Tests\Feature\Commun\SanteTest
+  ิฃ๔ le serveur repond et la base est joignable                                                       3.40s  
+  ิฃ๔ une adresse inconnue repond au format d erreur unique                                            0.05s  
+  ิฃ๔ l identifiant de requete fourni est repris                                                       2.41s  
+
+  Tests:    3 passed (15 assertions)
+  Duration: 7.11s
+
+
+
+=== tests\Feature\Demandes\DemandesTest.php
+
+   PASS  Tests\Feature\Demandes\DemandesTest
+  ิฃ๔ cycle complet saisie approbation service en deux fois cloture                                  291.75s  
+  ิฃ๔ annuler le bon de sortie rend la quantite a servir                                             225.87s  
+  ิฃ๔ rejet annulation et statuts                                                                    275.40s  
+  ิฃ๔ controles a la saisie et a l approbation                                                       216.94s  
+  ิฃ๔ liste urgentes d abord et perimetre                                                            188.57s  
+
+  Tests:    5 passed (85 assertions)
+  Duration: 1199.83s
+
+
+
+=== tests\Feature\Equipements\EquipementsTest.php
+
+   PASS  Tests\Feature\Equipements\EquipementsTest
+  ิฃ๔ pose d un appareil sorti du magasin                                                             212.02s  
+  ิฃ๔ depose avec retour au magasin en quarantaine                                                    664.12s  
+  ิฃ๔ remplacement et parcours de l appareil                                                          229.98s  
+  ิฃ๔ controles et perimetre                                                                          211.26s  
+
+  Tests:    4 passed (61 assertions)
+  Duration: 1318.69s
+
+
+
+=== tests\Feature\Parc\ParcTest.php
+
+   PASS  Tests\Feature\Parc\ParcTest
+  ิฃ๔ vehicule et documents obligatoires pour partir                                                  209.78s  
+  ิฃ๔ mission aller retour et kilometrage                                                             244.95s  
+  ิฃ๔ permis expire et vehicule immobilise                                                            196.65s  
+  ิฃ๔ carburant consommation et pleins suspects                                                       241.71s  
+  ิฃ๔ entretien avec pieces du magasin                                                                215.04s  
+  ิฃ๔ alertes documents et permis                                                                     173.73s  
+
+  Tests:    6 passed (117 assertions)
+  Duration: 1283.44s
+
+
+
+=== tests\Feature\Socle\AdministrationTest.php
+
+   PASS  Tests\Feature\Socle\AdministrationTest
+  ิฃ๔ creer un compte avec mot de passe provisoire                                                    108.42s  
+  ิฃ๔ identifiant et email uniques                                                                    141.82s  
+  ิฃ๔ validation en francais                                                                           84.17s  
+  ิฃ๔ recherche de comptes                                                                             89.96s  
+  ิฃ๔ reinitialiser debloquer desactiver                                                              114.31s  
+  ิฃ๔ on ne desactive pas son propre compte                                                            88.04s  
+  ิฃ๔ roles creer modifier supprimer                                                                  153.54s  
+  ิฃ๔ le role administrateur ne se supprime pas                                                       104.01s  
+  ิฃ๔ catalogue des permissions                                                                        86.16s  
+  ิฃ๔ attribuer des sites puis tous les sites puis retirer                                            148.38s  
+  ิฃ๔ interim avec date de fin                                                                        102.78s  
+  ิฃ๔ il reste toujours un administrateur                                                              99.88s  
+  ิฃ๔ le journal trace les droits                                                                     107.52s  
+  ิฃ๔ sans droit d administration 403                                                                  94.52s  
+  ิฃ๔ adresse avec identifiant invalide 404                                                            84.79s  
+
+  Tests:    15 passed (105 assertions)
+  Duration: 1610.19s
+
+
+
+=== tests\Feature\Socle\ConnexionTest.php
+
+   PASS  Tests\Feature\Socle\ConnexionTest
+  ิฃ๔ connexion par identifiant ou par email                                                          116.19s  
+  ิฃ๔ le message d echec ne revele pas si le compte existe                                             86.64s  
+  ิฃ๔ champs obligatoires                                                                              77.82s  
+  ิฃ๔ acces refuse sans jeton ou avec un faux jeton                                                    80.54s  
+  ิฃ๔ un mot de passe provisoire doit etre change                                                      94.66s  
+  ิฃ๔ verrouillage apres cinq mots de passe faux                                                       87.35s  
+  ิฃ๔ le renouvellement change les jetons et detecte un vol                                            85.20s  
+  ิฃ๔ le jeton d acces expire mais se renouvelle                                                       92.05s  
+  ิฃ๔ deconnexion et deconnexion partout                                                               92.63s  
+  ิฃ๔ un compte desactive est deconnecte                                                               85.35s  
+  ิฃ๔ la connexion est journalisee                                                                     82.67s  
+
+  Tests:    11 passed (69 assertions)
+  Duration: 982.21s
+
+
+
+=== tests\Feature\Socle\DroitsTest.php
+
+   PASS  Tests\Feature\Socle\DroitsTest
+  ิฃ๔ un responsable est limite a ses sites                                                           419.17s  
+  ิฃ๔ tous les sites inclut les sites crees ensuite                                                    87.16s  
+  ิฃ๔ un interim expire tout seul                                                                      94.47s  
+  ิฃ๔ le serveur refuse un site hors perimetre                                                         85.35s  
+  ิฃ๔ l administrateur a les droits d administration mais pas de saisie                                88.95s  
+
+  Tests:    5 passed (20 assertions)
+  Duration: 776.01s
+
+
+
+=== tests\Feature\Socle\InstallationTest.php
+
+   PASS  Tests\Feature\Socle\InstallationTest
+  ิฃ๔ l installation est refusee quand des comptes existent                                            79.05s  
+  ิฃ๔ un administrateur recoit le role admin sur tous les sites                                        81.66s  
+  ิฃ๔ mot de passe trop faible refuse                                                                  85.79s  
+  ิฃ๔ roles standards et permission retiree jamais remise                                             147.16s  
+
+  Tests:    4 passed (17 assertions)
+  Duration: 394.78s
+
+
+
+=== tests\Feature\Socle\ReferentielsTest.php
+
+   PASS  Tests\Feature\Socle\ReferentielsTest
+  ิฃ๔ creer et modifier un site                                                                       109.36s  
+  ิฃ๔ un responsable ne voit que ses sites                                                            102.70s  
+  ิฃ๔ directions                                                                                      102.54s  
+
+  Tests:    3 passed (25 assertions)
+  Duration: 315.78s
+
+
+
+=== tests\Feature\Stock\AuditTest.php
+
+   PASS  Tests\Feature\Stock\AuditTest
+  ิฃ๔ rapport de controle conforme puis ecart detecte                                                 156.08s  
+  ิฃ๔ transferts en retard signales                                                                   142.00s  
+  ิฃ๔ piste d audit d un bon                                                                          130.23s  
+  ิฃ๔ stock disponible par site                                                                       146.10s  
+  ิฃ๔ la base interdit de reecrire bons compteurs et journal                                          128.38s  
+
+  Tests:    5 passed (39 assertions)
+  Duration: 704.03s
+
+
+
+=== tests\Feature\Stock\CloturesTest.php
+
+   PASS  Tests\Feature\Stock\CloturesTest
+  ิฃ๔ cloture puis mouvements refuses dans la periode                                                 163.27s  
+  ิฃ๔ cloture reservee                                                                                107.51s  
+
+  Tests:    2 passed (20 assertions)
+  Duration: 273.62s
+
+
+
+=== tests\Feature\Stock\ConsultationTest.php
+
+   PASS  Tests\Feature\Stock\ConsultationTest
+  ิฃ๔ fiche de stock avec solde initial et soldes successifs                                          147.34s  
+  ิฃ๔ etat du stock avec quarantaine et recherche                                                     156.81s  
+  ิฃ๔ liste et detail des bons                                                                        140.69s  
+  ิฃ๔ un bon hors perimetre est invisible                                                             148.28s  
+  ิฃ๔ roles standards recoivent les permissions du stock                                              127.91s  
+
+  Tests:    5 passed (49 assertions)
+  Duration: 722.20s
+
+
+
+=== tests\Feature\Stock\EmplacementsTest.php
+
+   PASS  Tests\Feature\Stock\EmplacementsTest
+  ิฃ๔ general existe toujours et creation                                                             139.41s  
+  ิฃ๔ desactivation seulement quand vide                                                              179.08s  
+  ิฃ๔ emplacement d un autre site refuse                                                              130.95s  
+
+  Tests:    3 passed (31 assertions)
+  Duration: 451.48s
+
+
+
+=== tests\Feature\Stock\InventairesTest.php
+
+   FAIL  Tests\Feature\Stock\InventairesTest
+  ิฃ๔ inventaire complet a l aveugle puis ajustement                                                  262.87s  
+  ิฃ๔ le valideur ne doit pas avoir compte                                                            169.05s  
+  ิฟป inventaire partiel et article trouve hors feuille                                               166.20s  
+  ิฃ๔ comptage des appareils par numero                                                               202.65s  
+  ิฃ๔ perimetres et inventaire clos immuable                                                          168.21s  
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\InventairesTest > inventaire partiel et article trouve hors feuille           
+  Expected response status code [400] but received 409.
+Failed asserting that 409 is identical to 400.
+
+  at tests\Feature\Stock\InventairesTest.php:119
+    115ิ๛๒         $inv = $this->ouvrir('PARTIEL', ['emplacement_ids' => [$rayon['id']]])->assertCreated()->json();
+    116ิ๛๒         $this->assertCount(1, $inv['lignes']);
+    117ิ๛๒         $this->sortie([['article_id' => $a->id, 'quantite' => 1]])->assertCreated();          // GENERAL : hors zone, libre
+    118ิ๛๒         $this->sortie([['article_id' => $a->id, 'quantite' => 1, 'emplacement_id' => $rayon['id']]])
+  ิืฃ 119ิ๛๒             ->assertStatus(400)->assertJsonPath('erreur.code', 'INVENTAIRE_EN_COURS');
+    120ิ๛๒ 
+    121ิ๛๒         $url = "/v1/stock/inventaires/{$inv['id']}/lignes";
+    122ิ๛๒         $this->postJson($url, ['article_id' => $trouve->id, 'emplacement_id' => $this->general()['id'], 'quantite_comptee' => 2], $this->compteur)
+    123ิ๛๒             ->assertStatus(400)->assertJsonPath('erreur.code', 'HORS_PERIMETRE');
+
+
+  Tests:    1 failed, 4 passed (83 assertions)
+  Duration: 970.28s
+
+
+
+=== tests\Feature\Stock\MouvementsTest.php
+
+   FAIL  Tests\Feature\Stock\MouvementsTest
+  ิฟป entree numerotee sans trou et stock augmente
+  ิฟป une sortie refusee ne consomme pas de numero
+  ิฟป prelevement automatique par ordre sans toucher a la quarantaine
+  ิฟป les quantites respectent l unite
+  ิฟป date future refusee et doublon probable signale
+  ิฟป annulation par contre passation
+  ิฟป une entree deja sortie ne s annule pas avant la sortie
+  ิฟป hors perimetre et sans droit
+  ิฟป articles inconnus inactifs ou suivis par serie
+  ิฟป un article mouvemente est signale au catalogue
+  ิฟป la base interdit de modifier un mouvement et un solde negatif
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > entree numerotee sans trou et stock augmentิวช  PDOException   
+  SQLSTATE[HY000]: General error: 7 no connection to the server
+
+  at vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:321
+    317ิ๛๒             if ($pdo->inTransaction()) {
+    318ิ๛๒                 $pdo->rollBack();
+    319ิ๛๒             }
+    320ิ๛๒         } elseif ($this->queryGrammar->supportsSavepoints()) {
+  ิืฃ 321ิ๛๒             $this->getPdo()->exec(
+    322ิ๛๒                 $this->queryGrammar->compileSavepointRollBack('trans'.($toLevel + 1))
+    323ิ๛๒             );
+    324ิ๛๒         }
+    325ิ๛๒     }
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:321
+  2   vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:290
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > une sortie refusee ne consomme pas de numerิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > prelevement automatique par ordre sans toucิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > les quantites respectent l unite              PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > date future refusee et doublon probable sigิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > annulation par contre passation               PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > une entree deja sortie ne s annule pas avanิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > hors perimetre et sans droit                  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > articles inconnus inactifs ou suivis par seิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > un article mouvemente est signale au cataloิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\MouvementsTest > la base interdit de modifier un mouvement eิวช  PDOException   
+  SQLSTATE[08006] [7] could not translate host name "aws-0-eu-west-1.pooler.supabase.com" to address: Name or service not known
+
+  at vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+     63ิ๛๒     protected function createPdoConnection($dsn, $username, #[\SensitiveParameter] $password, $options)
+     64ิ๛๒     {
+     65ิ๛๒         return version_compare(PHP_VERSION, '8.4.0', '<')
+     66ิ๛๒             ? new PDO($dsn, $username, $password, $options)
+  ิืฃ  67ิ๛๒             : PDO::connect($dsn, $username, $password, $options); /** @phpstan-ignore staticMethod.notFound (PHP 8.4) */
+     68ิ๛๒     }
+     69ิ๛๒ 
+     70ิ๛๒     /**
+     71ิ๛๒      * Handle an exception that occurred during connect execution.
+
+  1   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:67
+  2   vendor\laravel\framework\src\Illuminate\Database\Connectors\Connector.php:85
+
+
+  Tests:    11 failed (0 assertions)
+  Duration: 19935.71s
+
+
+
+=== tests\Feature\Stock\OperationsTest.php
+
+   PASS  Tests\Feature\Stock\OperationsTest
+  ิฃ๔ ajustements positifs et negatifs avec motif                                                     183.75s  
+  ิฃ๔ ajustement reserve aux responsables                                                             107.21s  
+  ิฃ๔ deplacement entre emplacements                                                                  182.27s  
+  ิฃ๔ mise en quarantaine et liberation                                                               218.79s  
+  ิฃ๔ annuler une mise en quarantaine demande le droit de liberer                                     173.30s  
+
+  Tests:    5 passed (68 assertions)
+  Duration: 868.57s
+
+
+
+=== tests\Feature\Stock\SuiviTest.php
+
+   PASS  Tests\Feature\Stock\SuiviTest
+  ิฃ๔ series a l entree et a la sortie                                                                227.80s  
+  ิฃ๔ annulation avec series                                                                          177.31s  
+  ิฃ๔ lots premier perime premier sorti                                                               197.85s  
+  ิฃ๔ saisies incoherentes avec le mode de suivi                                                      102.55s  
+  ิฃ๔ transfert d appareils avec un manquant                                                          184.26s  
+  ิฃ๔ deplacement et ajustement d appareils                                                           234.75s  
+
+  Tests:    6 passed (84 assertions)
+  Duration: 1126.29s
+
+
+
+=== tests\Feature\Stock\TransfertsTest.php
+
+   FAIL  Tests\Feature\Stock\TransfertsTest
+  ิฟป expedition puis reception complete                                                             1282.42s  
+  ิฃ๔ reception avec ecart motive                                                                     189.17s  
+  ิฃ๔ annulation avant reception                                                                      162.92s  
+  ิฃ๔ controles et perimetre                                                                          156.37s  
+  ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว  
+   FAILED  Tests\Feature\Stock\TransfertsTest > expedition puis reception complete                           
+  Failed asserting that null is identical to 1.
+
+  at tests\Feature\Stock\TransfertsTest.php:57
+     53ิ๛๒ 
+     54ิ๛๒         // En transit : visible du site d'arriv+ฎe, pas encore dans son stock
+     55ิ๛๒         $dispo = collect($this->getJson("/v1/stock/disponible?article_id={$a->id}", $this->magArrivee)->assertOk()->json('sites'));
+     56ิ๛๒         $this->assertEquals(6, $dispo->firstWhere('site_id', $this->arrivee->id)['en_transit']);
+  ิืฃ  57ิ๛๒         $this->assertSame(1, $this->getJson("/v1/stock/transferts?statut=EN_TRANSIT&site_id={$this->arrivee->id}&sens=entrant",
+     58ิ๛๒             $this->magArrivee)->json('total'));
+     59ิ๛๒ 
+     60ิ๛๒         $recu = $this->postJson("/v1/stock/transferts/{$t['id']}/reception", [], $this->magArrivee)->assertOk()->json();
+     61ิ๛๒         $this->assertSame('RECU', $recu['statut']);
+
+  1   tests\Feature\Stock\TransfertsTest.php:57
+
+
+  Tests:    1 failed, 3 passed (51 assertions)
+  Duration: 1822.69s
+
+
+
+=== tests\Feature\Transport\TransportTest.php
+
+   PASS  Tests\Feature\Transport\TransportTest
+  ิฃ๔ tournee complete jusqu a la livraison                                                           206.80s  
+  ิฃ๔ echec replanification et annulation                                                             400.05s  
+  ิฃ๔ controles des bons et des destinations                                                          261.37s  
+  ิฃ๔ retards                                                                                         129.58s  
+
+  Tests:    4 passed (68 assertions)
+  Duration: 1007.95s
+
+
+
