@@ -33,6 +33,13 @@ ENV PORT=8080 \
     DB_PERSISTANT=false \
     PROXIES_DE_CONFIANCE=*
 
+# L'image officielle donne au binaire le droit d'écouter les ports < 1024 (capacité « setcap »). Render interdit ces
+# capacités aux processus non administrateurs (« exec: frankenphp: Operation not permitted ») : on l'enlève,
+# inutile ici puisque le service écoute sur 8080.
+RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
+ && (setcap -r /usr/local/bin/frankenphp || true) \
+ && apt-get purge -y libcap2-bin && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+
 USER www-data
 
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
