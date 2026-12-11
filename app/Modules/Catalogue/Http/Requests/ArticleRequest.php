@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Http\Requests;
 
+use App\Modules\Achats\Models\Fournisseur;
 use App\Modules\Catalogue\Models\Famille;
 use App\Modules\Catalogue\Models\Unite;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,10 +17,14 @@ class ArticleRequest extends FormRequest
         $requis = $creation ? 'required' : 'sometimes';
 
         return [
-            'reference' => $creation ? ['required', 'string', 'max:40'] : ['prohibited'],
+            // Vide à la création : référence automatique (préfixe famille + sous-famille + numéro, ex. II001)
+            'reference' => $creation ? ['nullable', 'string', 'max:40'] : ['prohibited'],
             'designation' => [$requis, 'string', 'min:2', 'max:250'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
-            'famille_id' => ['sometimes', 'nullable', 'uuid', Rule::exists(Famille::class, 'id')],
+            // Obligatoire à la création : une sous-famille (une famille seule -> sa sous-famille « GÉNÉRAL »)
+            'famille_id' => $creation ? ['required', 'uuid', Rule::exists(Famille::class, 'id')] : ['sometimes', 'uuid', Rule::exists(Famille::class, 'id')],
+            // Fournisseur habituel : obligatoire pour un nouvel article
+            'fournisseur_id' => $creation ? ['required', 'uuid', Rule::exists(Fournisseur::class, 'id')] : ['sometimes', 'nullable', 'uuid', Rule::exists(Fournisseur::class, 'id')],
             'unite_id' => [$requis, 'uuid', Rule::exists(Unite::class, 'id')],
             'type_article' => ['sometimes', 'in:CONSOMMABLE,EQUIPEMENT,OUTILLAGE,PIECE_VEHICULE'],
             'mode_suivi' => ['sometimes', 'in:AUCUN,SERIE,LOT'],

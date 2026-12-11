@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Services;
 
+use App\Modules\Achats\Services\ArticlesFournisseurs;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
 use App\Modules\Catalogue\Models\Article;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 /** Règles du catalogue : unités, familles, articles, codes alternatifs, recherche. */
 class Catalogue
 {
-    private const CHAMPS_ARTICLE = ['reference', 'designation', 'description', 'famille_id', 'unite_id', 'type_article',
+    private const CHAMPS_ARTICLE = ['reference', 'designation', 'description', 'famille_id', 'fournisseur_id', 'unite_id', 'type_article',
         'mode_suivi', 'perissable', 'code_barres', 'marque', 'modele', 'reference_fabricant', 'actif'];
 
     public function __construct(private readonly Journal $journal) {}
@@ -142,7 +143,10 @@ class Catalogue
             ->when($saufArticle, fn ($q) => $q->where('id', '!=', $saufArticle))
             ->where(fn ($q) => $q->where('reference', $code)->orWhere('code_barres', $code)
                 ->orWhereHas('codes', fn ($c) => $c->where('code', $code)))
-            ->value('reference');
+            ->value('reference')
+            // … ni le code-barres d'un carton
+            ?? DB::table('catalogue.conditionnements as k')->join('catalogue.articles as a', 'a.id', '=', 'k.article_id')
+                ->where('k.code_barres', $code)->when($saufArticle, fn ($q) => $q->where('a.id', '!=', $saufArticle))->value('a.reference');
         if ($occupe) {
             throw ErreurMetier::conflit("Le code « {$code} » désigne déjà l'article {$occupe}.", 'CODE_DEJA_UTILISE', ['article' => $occupe]);
         }
@@ -199,6 +203,7 @@ class Catalogue
                 'designation' => Texte::nettoyer($d['designation']),
                 'description' => isset($d['description']) ? (trim($d['description']) ?: null) : null,
                 'famille_id' => $d['famille_id'] ?? null,
+                'fournisseur_id' => $d['fournisseur_id'] ?? null,
                 'unite_id' => $d['unite_id'],
                 'type_article' => $d['type_article'] ?? 'CONSOMMABLE',
                 'mode_suivi' => $modeSuivi,
@@ -214,6 +219,9 @@ class Catalogue
             }
             $a->forceFill(['texte_recherche' => $this->texteRecherche($a)])->save();
             $a->refresh();
+            if ($a->fournisseur_id) {
+                ArticlesFournisseurs::principal($a->id, $a->fournisseur_id);   // le fournisseur habituel devient le lien principal
+            }
             $this->journal->ecrire($c->id(), 'CREATION', 'article', $a->id,
                 apres: [...$a->only(self::CHAMPS_ARTICLE), 'codes' => array_column($alternatifs, 'code')]);
 
@@ -249,10 +257,13 @@ class Catalogue
         }
 
         return DB::transaction(function () use ($c, $a, $d, $avant) {
-            $a->fill(array_intersect_key($d, array_flip(['designation', 'description', 'famille_id', 'unite_id', 'type_article',
+            $a->fill(array_intersect_key($d, array_flip(['designation', 'description', 'famille_id', 'fournisseur_id', 'unite_id', 'type_article',
                 'mode_suivi', 'perissable', 'code_barres', 'marque', 'modele', 'reference_fabricant', 'actif'])));
             $a->texte_recherche = $this->texteRecherche($a);
             $a->save();
+            if (($d['fournisseur_id'] ?? null) !== null) {
+                ArticlesFournisseurs::principal($a->id, $a->fournisseur_id);
+            }
             $this->journal->ecrire($c->id(), 'MODIFICATION', 'article', $a->id, $avant, $a->only(self::CHAMPS_ARTICLE));
 
             return $a;
@@ -304,44 +315,64 @@ class Catalogue
      */
     public function rechercher(array $filtres): Builder
     {
-        $q = Article::query()->with(['famille', 'unite']);
+        // Unité, famille et fournisseur joints dans la même requête (au lieu de 3 requêtes de chargement en plus) :
+        // la base est distante, chaque aller-retour compte. Le contrôleur rattache ces colonnes comme relations.
+        $q = Article::query()
+            ->join('catalogue.unites as ju', 'ju.id', '=', 'catalogue.articles.unite_id')
+            ->leftJoin('catalogue.familles as jf', 'jf.id', '=', 'catalogue.articles.famille_id')
+            ->leftJoin('achats.fournisseurs as jfo', 'jfo.id', '=', 'catalogue.articles.fournisseur_id')
+            ->select('catalogue.articles.*', 'ju.code as j_unite_code', 'ju.decimales as j_unite_decimales',
+                'jf.code as j_famille_code', 'jf.nom as j_famille_nom', 'jfo.code as j_fournisseur_code', 'jfo.nom as j_fournisseur_nom');
         $recherche = $filtres['recherche'] ?? null;
         foreach (array_filter(explode(' ', Texte::pourRecherche($recherche))) as $terme) {
-            $q->where('texte_recherche', 'like', '%'.addcslashes($terme, '%_\\').'%');
+            $q->where('catalogue.articles.texte_recherche', 'like', '%'.addcslashes($terme, '%_\\').'%');
         }
         if ($f = $filtres['famille_id'] ?? null) {
-            $q->where(fn ($w) => $w->where('famille_id', $f)->orWhereIn('famille_id', Famille::where('parent_id', $f)->select('id')));
+            $q->where(fn ($w) => $w->where('catalogue.articles.famille_id', $f)->orWhereIn('catalogue.articles.famille_id', Famille::where('parent_id', $f)->select('id')));
+        }
+        if ($f = $filtres['fournisseur_id'] ?? null) {
+            $q->where('catalogue.articles.fournisseur_id', $f);
+        }
+        if (filter_var($filtres['sans_fournisseur'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $q->whereNull('catalogue.articles.fournisseur_id');                         // à compléter (articles importés avant le rattachement)
         }
         foreach (['type_article', 'mode_suivi'] as $champ) {
             if ($v = $filtres[$champ] ?? null) {
-                $q->where($champ, $v);
+                $q->where("catalogue.articles.{$champ}", $v);
             }
         }
         $actif = $filtres['actif'] ?? 'oui';
         if ($actif !== 'tous') {
-            $q->where('actif', $actif === 'oui');
+            $q->where('catalogue.articles.actif', $actif === 'oui');
         }
         if ($recherche && trim($recherche) !== '') {
-            $q->orderByRaw('case when reference like ? then 0 else 1 end', [addcslashes(Texte::code($recherche), '%_\\').'%']);
+            $q->orderByRaw('case when catalogue.articles.reference like ? then 0 else 1 end', [addcslashes(Texte::code($recherche), '%_\\').'%']);
         }
 
-        return $q->orderBy('reference');
+        return $q->orderBy('catalogue.articles.reference');
     }
 
     /** Retrouve un article par sa référence, son code-barres ou un code alternatif (lecture à la douchette). */
+    /**
+     * Article désigné par un code lu ou saisi : référence, code-barres, ancien code, ou code-barres d'un conditionnement
+     * (carton). Renvoie [article, correspondance, conditionnement ou null].
+     */
     public function parCode(string $valeur): array
     {
         $brut = trim($valeur);
         foreach (array_unique([Texte::code($brut), preg_replace('/\s+/', '', $brut)]) as $candidat) {
             if ($a = Article::where('reference', $candidat)->first()) {
-                return [$a, 'REFERENCE'];
+                return [$a, 'REFERENCE', null];
             }
             if ($a = Article::where('code_barres', $candidat)->first()) {
-                return [$a, 'CODE_BARRES'];
+                return [$a, 'CODE_BARRES', null];
             }
             if ($c = CodeArticle::where('code', $candidat)->first()) {
-                return [Article::findOrFail($c->article_id), $c->origine];
+                return [Article::findOrFail($c->article_id), $c->origine, null];
             }
+        }
+        if ($k = Conditionnements::parCode($brut)) {
+            return [Article::findOrFail($k->article_id), 'CONDITIONNEMENT', Conditionnements::sortie($k)];
         }
         throw new ErreurMetier('CODE_INCONNU', "Aucun article ne correspond au code « {$brut} ».", 404);
     }

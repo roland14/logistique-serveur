@@ -58,8 +58,13 @@ class Carburant
                     .'doit être supérieur.', ['km_precedent' => (int) $precedent->kilometrage]);
             }
 
+            $carte = Cartes::controlerPourPlein($d['carte_id'] ?? null, $v, $jour);
+
             $consommation = $precedent !== null ? round($litres * 100 / ($km - (int) $precedent->kilometrage), 2) : null;
             $anomalies = self::anomalies($v, $jour, $litres, (float) $d['montant'], $consommation);
+            if ($carte !== null && ($alerte = Cartes::depassementPlafond($carte, $jour, (float) $d['montant'])) !== null) {
+                $anomalies[] = $alerte;
+            }
 
             $id = (string) Str::uuid();
             DB::table('parc.pleins')->insert([
@@ -67,6 +72,7 @@ class Carburant
                 'date_plein' => $jour, 'kilometrage' => $km, 'litres' => $litres, 'montant' => round((float) $d['montant'], 2),
                 'station' => Texte::nettoyer($d['station'] ?? null), 'numero_ticket' => Texte::nettoyer($d['numero_ticket'] ?? null),
                 'consommation' => $consommation, 'anomalies' => $anomalies ? implode("\n", $anomalies) : null, 'saisi_par' => $c->id(),
+                'carte_id' => $carte?->id,
             ]);
             if ($km > $v->kilometrage) {
                 $v->forceFill(['kilometrage' => $km])->save();
@@ -170,7 +176,7 @@ class Carburant
             'id' => $p->id, 'vehicule_id' => $p->vehicule_id, 'immatriculation' => $p->immatriculation, 'chauffeur' => $p->chauffeur,
             'date_plein' => substr($p->date_plein, 0, 10), 'kilometrage' => (int) $p->kilometrage, 'litres' => (float) $p->litres,
             'montant' => (float) $p->montant, 'prix_litre' => round((float) $p->montant / (float) $p->litres, 2),
-            'station' => $p->station, 'numero_ticket' => $p->numero_ticket,
+            'station' => $p->station, 'numero_ticket' => $p->numero_ticket, 'carte_id' => $p->carte_id ?? null,
             'consommation' => $p->consommation === null ? null : (float) $p->consommation,
             'anomalies' => $p->anomalies ? explode("\n", $p->anomalies) : [], 'suspect' => $p->anomalies !== null && ! $p->annule,
             'annule' => (bool) $p->annule, 'motif_annulation' => $p->motif_annulation,

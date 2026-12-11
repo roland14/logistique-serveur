@@ -2,11 +2,21 @@
 
 namespace App\Modules\Achats\Http\Requests;
 
+use App\Modules\Catalogue\Http\Requests\SaisieParConditionnement;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** Réception d'une livraison fournisseur sur un bon de commande. */
 class ReceptionCommandeRequest extends FormRequest
 {
+    use SaisieParConditionnement;
+
+    /** Une ligne de réception cite la ligne du bon de commande : c'est elle qui donne l'article. */
+    protected function articleDeLaLigne(): ?callable
+    {
+        return fn (array $l) => is_string($l['ligne_id'] ?? null) && \Illuminate\Support\Str::isUuid($l['ligne_id'])
+            ? \Illuminate\Support\Facades\DB::table('achats.lignes')->where('id', $l['ligne_id'])->value('article_id') : null;
+    }
+
     public function rules(): array
     {
         return [
@@ -21,6 +31,7 @@ class ReceptionCommandeRequest extends FormRequest
             'lignes.*.date_peremption' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'lignes.*.series' => ['sometimes', 'array', 'max:1000'],
             'lignes.*.series.*' => ['string', 'max:80'],
+            ...self::reglesConditionnement(),
         ];
     }
 }

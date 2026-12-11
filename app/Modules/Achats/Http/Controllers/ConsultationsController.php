@@ -3,6 +3,7 @@
 namespace App\Modules\Achats\Http\Controllers;
 
 use App\Commun\Http\Pagination;
+use App\Modules\Catalogue\Services\Conditionnements;
 use App\Modules\Achats\Services\Commandes;
 use App\Modules\Achats\Services\Consultations;
 use App\Modules\Socle\Securite\Connecte;
@@ -39,6 +40,7 @@ class ConsultationsController
     /** Depuis une demande d'achat approuvée (demande_achat_id), ou avec site_id et lignes. */
     public function store(Request $request): JsonResponse
     {
+        self::saisieParConditionnement($request);
         $d = $request->validate([
             'demande_achat_id' => ['sometimes', 'nullable', 'uuid'],
             'site_id' => ['required_without:demande_achat_id', 'nullable', 'uuid'],
@@ -94,5 +96,13 @@ class ConsultationsController
         $this->consultations->annuler($c, $consultation, trim($d['motif']));
 
         return response()->json($this->consultations->detail($c, $consultation));
+    }
+
+    /** Lignes saisies par conditionnement (« conditionnement_id » et « nombre ») : quantité en unité de base. */
+    private static function saisieParConditionnement(Request $request): void
+    {
+        if (is_array($lignes = $request->input('lignes'))) {
+            $request->merge(['lignes' => Conditionnements::convertir($lignes)]);
+        }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Modules\Socle\Securite;
 
 use App\Commun\Erreurs\ErreurMetier;
 use App\Modules\Socle\Models\SessionConnexion;
+use App\Modules\Socle\Models\Utilisateur;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Context;
@@ -23,7 +24,7 @@ class AuthentifierJeton
             throw ErreurMetier::nonAuthentifie();
         }
 
-        $session = SessionConnexion::with('utilisateur')->where('empreinte_acces', hash('sha256', $jeton))->first();
+        $session = self::session(hash('sha256', $jeton));
         if ($session === null) {
             throw ErreurMetier::nonAuthentifie('Jeton de connexion invalide.', 'JETON_INVALIDE');
         }
@@ -46,5 +47,33 @@ class AuthentifierJeton
         Context::add('utilisateur_id', $utilisateur->id);
 
         return $next($request);
+    }
+
+    /**
+     * Session et utilisateur du jeton : relus en base au plus une fois par minute (voir Memoire).
+     * Les contrôles (révocation, expiration, compte actif) sont refaits à chaque requête sur ces valeurs.
+     */
+    private static function session(string $empreinte): ?SessionConnexion
+    {
+        $lire = fn () => SessionConnexion::with('utilisateur')->where('empreinte_acces', $empreinte)->first();
+        if (! Memoire::active()) {
+            return $lire();
+        }
+        $memoire = Memoire::magasin();
+        $cle = Memoire::cle('session', $empreinte);
+        $valeurs = $memoire->get($cle);
+        if (is_array($valeurs)) {
+            $session = (new SessionConnexion)->newFromBuilder($valeurs['session']);
+            $session->setRelation('utilisateur', (new Utilisateur)->newFromBuilder($valeurs['utilisateur']));
+
+            return $session;
+        }
+        $session = $lire();
+        if ($session !== null) {
+            $memoire->put($cle, ['session' => $session->getAttributes(), 'utilisateur' => $session->utilisateur->getAttributes()],
+                min(Memoire::duree(), 30));
+        }
+
+        return $session;
     }
 }

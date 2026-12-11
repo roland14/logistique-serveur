@@ -23,6 +23,7 @@ class Permissions
             ['achats.consultations.gerer', 'Consulter des fournisseurs : demandes de devis, saisie des devis, attribution'],
             ['achats.retours.saisir', 'Renvoyer du matériel au fournisseur et suivre le règlement (avoir, remplacement…)'],
             ['achats.fournisseurs.evaluer', 'Évaluer les fournisseurs (qualité, délai, prix, service)', false],
+            ['achats.prix.voir', "Voir les prix des achats (bons de commande, demandes d'achat, derniers prix) ; sans ce droit, les prix sont masqués", false],
         ]);
         Registre::proposer('MAGASINIER', 'achats.consulter', 'achats.da.saisir');
         Registre::proposer('CHEF_MAG', 'achats.consulter', 'achats.commandes.saisir', 'achats.da.saisir', 'achats.consultations.gerer',

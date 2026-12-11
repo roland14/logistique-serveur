@@ -328,6 +328,9 @@ class Transferts
             'motif_annulation' => $t->motif_annulation,
             'bon_expedition' => $numero($t->piece_expedition_id),
             'bon_reception' => $numero($t->piece_reception_id),
+            // Identifiants des bons, pour ouvrir leur fiche ou leur PDF depuis l'application web
+            'bon_expedition_id' => $t->piece_expedition_id,
+            'bon_reception_id' => $t->piece_reception_id,
             'lignes' => $lignes,
             'historique' => Consultation::historique('transfert', $t->id),
         ];

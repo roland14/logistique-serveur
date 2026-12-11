@@ -63,6 +63,53 @@ class DemandesAchat
         });
     }
 
+    /**
+     * Tant qu'elle attend l'approbation, une demande se corrige : son auteur, ou un approbateur du site
+     * (ajout, retrait ou changement de lignes, quantités, objet…). Ses lignes sont remplacées si elles sont fournies.
+     */
+    public function modifier(Connecte $c, string $id, array $d): void
+    {
+        DB::transaction(function () use ($c, $id, $d) {
+            $da = $this->verrouiller($c, $id);
+            self::exigerStatut($da, ['SOUMISE']);
+            $auteur = $da->saisie_par === $c->id() && $c->droits()->aSurSite('achats.da.saisir', $da->site_id);
+            if (! $auteur && ! $c->droits()->aSurSite('achats.da.approuver', $da->site_id)) {
+                throw ErreurMetier::interdit("Seul l'auteur de la demande ou un approbateur du site peut la modifier.");
+            }
+            if (($d['direction_id'] ?? null) && ! DB::table('socle.directions')->where('id', $d['direction_id'])->where('actif', true)->exists()) {
+                throw ErreurMetier::regle('DIRECTION_INCONNUE', 'Direction introuvable ou désactivée.');
+            }
+            if (($d['date_besoin'] ?? null) && $d['date_besoin'] < Dates::aujourdhui()->toDateString()) {
+                throw ErreurMetier::regle('DATE_BESOIN_PASSEE', 'La date de besoin ne peut pas être déjà passée.');
+            }
+            $champs = [];
+            foreach (['direction_id', 'priorite', 'date_besoin'] as $champ) {
+                if (array_key_exists($champ, $d)) {
+                    $champs[$champ] = $d[$champ];
+                }
+            }
+            foreach (['objet', 'justification'] as $champ) {
+                if (array_key_exists($champ, $d)) {
+                    $champs[$champ] = Texte::nettoyer($d[$champ]);
+                }
+            }
+            $avant = DB::table('achats.demandes_achat_lignes')->where('demande_achat_id', $id)->count();
+            if (isset($d['lignes'])) {
+                $lignes = self::controlerLignes($d['lignes']);
+                DB::table('achats.demandes_achat_lignes')->where('demande_achat_id', $id)->delete();
+                $n = 0;
+                foreach ($lignes as $articleId => $l) {
+                    DB::table('achats.demandes_achat_lignes')->insert(['id' => (string) Str::uuid(), 'demande_achat_id' => $id, 'ligne' => ++$n,
+                        'article_id' => $articleId, 'quantite' => Quantites::versBase($l['q']), 'prix_estime' => $l['prix'],
+                        'commentaire' => $l['commentaire']]);
+                }
+            }
+            DB::table('achats.demandes_achat')->where('id', $id)->update([...$champs, 'modifie_le' => now()]);
+            $this->journal->ecrire($c->id(), 'MODIFICATION', 'demande_achat', $id, avant: ['nb_lignes' => $avant],
+                apres: ['numero' => $da->numero, 'nb_lignes' => DB::table('achats.demandes_achat_lignes')->where('demande_achat_id', $id)->count()]);
+        });
+    }
+
     public function approuver(Connecte $c, string $id, ?string $commentaire): void
     {
         DB::transaction(function () use ($c, $id, $commentaire) {
@@ -131,6 +178,8 @@ class DemandesAchat
                 'site_id' => $da->site_id, 'fournisseur_id' => $d['fournisseur_id'], 'objet' => $da->objet,
                 'devise' => $d['devise'] ?? 'XAF', 'date_livraison_prevue' => $d['date_livraison_prevue'] ?? null,
                 'reference_fournisseur' => $d['reference_fournisseur'] ?? null,
+                'externe' => $d['externe'] ?? false, 'numero_achats' => $d['numero_achats'] ?? null,
+                'date_commande' => $d['date_commande'] ?? null,
                 'commentaire' => "Demande d'achat {$da->numero}".($da->justification ? " — {$da->justification}" : ''),
                 'lignes' => $lignes,
             ]);
@@ -232,7 +281,7 @@ class DemandesAchat
             'date_demande' => substr($d->date_demande, 0, 10), 'date_besoin' => $d->date_besoin ? substr($d->date_besoin, 0, 10) : null,
             'statut' => $d->statut, 'libelle_statut' => self::STATUTS[$d->statut],
             'montant_estime' => $d->montant_estime === null ? null : round((float) $d->montant_estime, 2),
-            'nb_lignes' => (int) $d->nb_lignes, 'saisie_par' => $d->saisie_par_nom, 'commande_id' => $d->commande_id, 'commande' => $d->commande,
+            'nb_lignes' => (int) $d->nb_lignes, 'saisie_par' => $d->saisie_par_nom, 'saisie_par_id' => $d->saisie_par, 'commande_id' => $d->commande_id, 'commande' => $d->commande,
         ];
     }
 

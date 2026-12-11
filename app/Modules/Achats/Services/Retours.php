@@ -5,6 +5,7 @@ namespace App\Modules\Achats\Services;
 use App\Commun\Dates;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
+use App\Modules\Equipements\Services\Garanties;
 use App\Modules\Socle\Securite\Connecte;
 use App\Modules\Socle\Services\Journal;
 use App\Modules\Stock\Services\Consultation;
@@ -44,6 +45,22 @@ class Retours
             $commande = DB::table('achats.commandes')->where('id', $d['commande_id'])->first();
             if ($commande === null || $commande->fournisseur_id !== $f->id || $commande->site_id !== $site->id) {
                 throw ErreurMetier::regle('COMMANDE_INVALIDE', 'Le bon de commande cité doit être de ce fournisseur et de ce site.');
+            }
+        }
+
+        // Retour « sous garantie » : chaque appareil doit l'être encore (sauf accord écrit du fournisseur : forcer_garantie)
+        if ($d['motif'] === 'GARANTIE' && ! ($d['forcer_garantie'] ?? false)) {
+            $hors = [];
+            foreach ($d['lignes'] as $l) {
+                foreach ($l['series'] ?? [] as $numero) {
+                    if (! Garanties::etat($l['article_id'], $numero)['sous_garantie']) {
+                        $hors[] = $numero;
+                    }
+                }
+            }
+            if ($hors !== []) {
+                throw ErreurMetier::regle('HORS_GARANTIE', 'Ces appareils ne sont plus (ou pas) sous garantie : '.implode(', ', $hors)
+                    .'. Si le fournisseur accepte quand même, cochez « forcer la garantie ».', ['series' => $hors]);
             }
         }
 

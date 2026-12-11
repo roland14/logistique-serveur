@@ -2,6 +2,8 @@
 
 namespace App\Modules\Demandes\Http\Controllers;
 
+use App\Modules\Demandes\Services\Rattachement;
+use Illuminate\Support\Facades\DB;
 use App\Commun\Http\Pagination;
 use App\Modules\Demandes\Http\Requests\ApprobationRequest;
 use App\Modules\Demandes\Http\Requests\DemandeRequest;
@@ -17,7 +19,7 @@ class DemandesController
 {
     public function __construct(private readonly Demandes $demandes) {}
 
-    /** ?site_id=&direction_id=&statut=&priorite=&a_servir=1&recherche=&page=&taille= */
+    /** ?site_id=&direction_id=&statut=&priorite=&a_servir=1&miennes=1&recherche=&page=&taille= */
     public function index(Request $request): JsonResponse
     {
         $f = $request->validate([
@@ -27,8 +29,10 @@ class DemandesController
             'priorite' => ['nullable', 'in:NORMALE,URGENTE'],
             'a_servir' => ['nullable', 'boolean'],
             'recherche' => ['nullable', 'string', 'max:100'],
+            'miennes' => ['nullable', 'boolean'],
         ]);
         $f['a_servir'] = $request->boolean('a_servir');
+        $f['miennes'] = $request->boolean('miennes');
 
         return Pagination::reponse($this->demandes->lister(Connecte::depuis($request), $f), $request, fn ($d) => Demandes::resume($d));
     }
@@ -41,7 +45,14 @@ class DemandesController
     public function store(DemandeRequest $request): JsonResponse
     {
         $c = Connecte::depuis($request);
-        $d = $this->demandes->saisir($c, $request->validated());
+        $donnees = $request->validated();
+        $rattachement = Rattachement::preparer($donnees);
+        $d = DB::transaction(function () use ($c, $donnees, $rattachement) {
+            $d = $this->demandes->saisir($c, $donnees);
+            DB::table('demandes.demandes')->where('id', $d->id)->update($rattachement);
+
+            return $d;
+        });
 
         return response()->json($this->demandes->detail($c, $d->id), 201);
     }

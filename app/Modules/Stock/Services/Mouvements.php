@@ -46,14 +46,21 @@ class Mouvements
             self::controlerDoublon($site, 'BE', $jour, $lignes);
         }
 
-        return DB::transaction(function () use ($c, $d, $site, $jour, $lignes) {
+        // Fournisseur choisi dans la liste : son nom est repris (le texte libre reste possible pour un don, une régularisation…)
+        $fournisseur = ($d['fournisseur_id'] ?? null)
+            ? (DB::table('achats.fournisseurs')->where('id', $d['fournisseur_id'])->first(['id', 'nom']) ?? throw ErreurMetier::introuvable('Fournisseur introuvable.'))
+            : null;
+
+        return DB::transaction(function () use ($c, $d, $site, $jour, $lignes, $fournisseur) {
             $p = self::nouvellePiece($c, 'BE', $site, $jour, [
                 'nature' => $d['nature'] ?? 'RECEPTION_FOURNISSEUR',
-                'fournisseur' => Texte::nettoyer($d['fournisseur'] ?? null),
+                'fournisseur' => $fournisseur?->nom ?? Texte::nettoyer($d['fournisseur'] ?? null),
+                'fournisseur_id' => $fournisseur?->id,
                 'numero_bl' => Texte::nettoyer($d['numero_bl'] ?? null),
                 'demandeur' => Texte::nettoyer($d['demandeur'] ?? null),
                 'direction_id' => $d['direction_id'] ?? null,
                 'projet' => Texte::nettoyer($d['projet'] ?? null),
+                'emploi_id' => $d['emploi_id'] ?? null,
                 'reference_externe' => Texte::nettoyer($d['reference_externe'] ?? null),
                 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null),
             ]);
@@ -97,6 +104,7 @@ class Mouvements
                 'demandeur' => Texte::nettoyer($d['demandeur'] ?? null),
                 'beneficiaire' => Texte::nettoyer($d['beneficiaire'] ?? null),
                 'projet' => Texte::nettoyer($d['projet'] ?? null),
+                'emploi_id' => $d['emploi_id'] ?? null,
                 'fournisseur' => Texte::nettoyer($d['fournisseur'] ?? null),
                 'reference_externe' => Texte::nettoyer($d['reference_externe'] ?? null),
                 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null),

@@ -24,9 +24,18 @@ class PiecesJointes
 
     public const EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'txt'];
 
-    public const DISQUE = 'local';
+    /** Disque des pièces jointes : « local » sur un serveur classique ; « s3 » (Supabase Storage) sur Vercel, dont le disque n'est pas durable. */
+    public const DISQUE_DEFAUT = 'local';
+
+    /** Types ouverts dans le navigateur (aperçu) ; les autres sont toujours téléchargés. */
+    public const TYPES_AFFICHABLES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
     public function __construct(private readonly Journal $journal) {}
+
+    private static function disque(): string
+    {
+        return (string) config('socle.disque_fichiers', self::DISQUE_DEFAUT);
+    }
 
     /** Vérifie que l'objet existe et que l'utilisateur le voit. */
     public static function exigerVisible(Connecte $c, string $entite, string $entiteId): void
@@ -59,7 +68,7 @@ class PiecesJointes
         }
         $id = (string) Str::uuid();
         $chemin = 'pieces-jointes/'.now()->format('Y/m')."/{$id}.{$extension}";
-        Storage::disk(self::DISQUE)->putFileAs(dirname($chemin), $fichier, basename($chemin));
+        Storage::disk(self::disque())->putFileAs(dirname($chemin), $fichier, basename($chemin));
         try {
             DB::transaction(function () use ($c, $entite, $entiteId, $fichier, $description, $id, $chemin) {
                 DB::table('socle.fichiers')->insert([
@@ -72,7 +81,7 @@ class PiecesJointes
                     apres: ['fichier' => $id, 'nom' => $fichier->getClientOriginalName()]);
             });
         } catch (\Throwable $e) {
-            Storage::disk(self::DISQUE)->delete($chemin);            // pas de fichier orphelin si l'enregistrement échoue
+            Storage::disk(self::disque())->delete($chemin);            // pas de fichier orphelin si l'enregistrement échoue
 
             throw $e;
         }
@@ -116,11 +125,18 @@ class PiecesJointes
         if ($f->retire) {
             throw ErreurMetier::regle('FICHIER_RETIRE', 'Cette pièce jointe a été retirée.');
         }
-        if (! Storage::disk(self::DISQUE)->exists($f->chemin)) {
+        if (! Storage::disk(self::disque())->exists($f->chemin)) {
             throw ErreurMetier::introuvable('Le fichier n\'est plus sur le serveur.');
         }
 
-        return Storage::disk(self::DISQUE)->download($f->chemin, $f->nom_original, ['Content-Type' => $f->type_mime ?? 'application/octet-stream']);
+        // Seuls les PDF et les images s'ouvrent dans le navigateur ; tout le reste est téléchargé comme fichier brut.
+        // Un fichier piégé (une page web déguisée en .txt, par exemple) ne peut donc jamais s'exécuter dans l'application.
+        $type = in_array($f->type_mime, self::TYPES_AFFICHABLES, true) ? $f->type_mime : 'application/octet-stream';
+
+        return Storage::disk(self::disque())->download($f->chemin, $f->nom_original, [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function retirer(Connecte $c, string $id, string $motif): array

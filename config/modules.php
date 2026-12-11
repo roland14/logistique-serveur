@@ -17,11 +17,13 @@ return [
         App\Modules\Transport\Permissions::class,
         App\Modules\Equipements\Permissions::class,
         App\Modules\Fichiers\Permissions::class,
+        App\Modules\Analyses\Permissions::class,
     ],
 
     // Prévenus après chaque écriture dans le journal d'audit (méthode apresJournal(JournalAudit $entree)).
     'apres_journal' => [
         App\Modules\Notifications\Services\Regles::class,
+        App\Modules\Equipements\Services\Garanties::class,           // garantie ouverte à la réception des appareils
     ],
 
     'utilisation_articles' => [
@@ -54,9 +56,11 @@ return [
         'fournisseur' => ['table' => 'achats.fournisseurs', 'site' => null, 'permission' => 'achats.consulter'],
         'vehicule' => ['table' => 'parc.vehicules', 'site' => 'site_id', 'permission' => 'parc.consulter'],
         'mission' => ['table' => 'parc.missions', 'site' => 'site_id', 'permission' => 'parc.consulter'],
+        'sinistre' => ['table' => 'parc.sinistres', 'site' => 'site_id', 'permission' => 'parc.consulter'],
         'entretien' => ['table' => 'parc.entretiens', 'permission' => 'parc.consulter',
             'site' => '(select v.site_id from parc.vehicules v where v.id = vehicule_id)'],
         'expedition' => ['table' => 'transport.expeditions', 'site' => 'site_id', 'permission' => 'transport.consulter'],
+        'contrat' => ['table' => 'equipements.contrats', 'site' => 'site_id', 'permission' => 'equipements.consulter'],
         'lieu' => ['table' => 'equipements.lieux', 'site' => 'site_id', 'permission' => 'equipements.consulter'],
         'pose' => ['table' => 'equipements.poses', 'permission' => 'equipements.consulter',
             'site' => '(select l.site_id from equipements.lieux l where l.id = lieu_id)'],

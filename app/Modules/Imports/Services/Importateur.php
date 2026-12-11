@@ -10,7 +10,10 @@ use App\Modules\Catalogue\Models\Article;
 use App\Modules\Catalogue\Models\Famille;
 use App\Modules\Catalogue\Models\Unite;
 use App\Modules\Catalogue\Services\Catalogue;
+use App\Modules\Catalogue\Services\Conditionnements;
 use App\Modules\Parc\Models\Vehicule;
+use App\Modules\Referentiels\Services\Codes;
+use App\Modules\Referentiels\Services\SousFamilles;
 use App\Modules\Parc\Services\Flotte;
 use App\Modules\Socle\Models\Site;
 use App\Modules\Socle\Securite\Connecte;
@@ -41,8 +44,11 @@ class Importateur
             'parent' => ['parent', 'famille_parente', 'code_parent'],
         ],
         'articles' => [
-            'reference*' => ['reference', 'ref', 'code_article', 'code'], 'designation*' => ['designation', 'libelle', 'nom'],
-            'unite*' => ['unite', 'code_unite'], 'famille' => ['famille', 'code_famille', 'sous_famille'],
+            // Référence vide : automatique. Famille et sous-famille : par code ou par nom (créées si besoin).
+            'reference' => ['reference', 'ref', 'code_article', 'code'], 'designation*' => ['designation', 'article', 'libelle', 'nom'],
+            'unite' => ['unite', 'code_unite', 'u', 'unit'], 'famille' => ['famille', 'code_famille'],
+            'sous_famille' => ['sous_famille', 'code_sous_famille'],
+            'fournisseur' => ['fournisseur', 'code_fournisseur', 'fournisseur_habituel'],
             'type' => ['type', 'type_article'], 'suivi' => ['suivi', 'mode_suivi'], 'perissable' => ['perissable'],
             'marque' => ['marque'], 'modele' => ['modele'], 'code_barres' => ['code_barres', 'ean', 'gencod'],
             'anciens_codes' => ['anciens_codes', 'ancien_code', 'codes'],
@@ -58,6 +64,11 @@ class Importateur
             'kilometrage' => ['kilometrage', 'km', 'compteur'], 'capacite_reservoir' => ['capacite_reservoir', 'reservoir'],
             'numero_chassis' => ['numero_chassis', 'chassis'], 'date_mise_service' => ['date_mise_service', 'mise_en_service'],
         ],
+        'conditionnements' => [
+            'reference*' => ['reference', 'ref', 'code_article', 'article'], 'code*' => ['code', 'conditionnement', 'code_conditionnement'],
+            'quantite*' => ['quantite', 'contenu', 'nombre_unites', 'qte'], 'libelle' => ['libelle', 'designation'],
+            'code_barres' => ['code_barres', 'ean', 'itf14', 'gencod'], 'par_defaut' => ['par_defaut', 'defaut'],
+        ],
         'stock_initial' => [
             'site*' => ['site', 'code_site'], 'reference*' => ['reference', 'ref', 'code_article', 'article'],
             'quantite*' => ['quantite', 'qte', 'stock'], 'emplacement' => ['emplacement', 'code_emplacement'],
@@ -69,10 +80,11 @@ class Importateur
     /** Exemple affiché dans le modèle à télécharger. */
     public const EXEMPLES = [
         'familles' => ['CABLES', 'Câbles et fibres', ''],
-        'articles' => ['CAB-FO-12', 'Câble fibre optique 12 brins', 'M', 'CABLES', 'CONSOMMABLE', 'AUCUN', 'non', 'Prysmian', '', '', 'ANC-0045'],
+        'articles' => ['', 'Câble fibre optique 12 brins', 'M', 'TECHNIQUE', 'CONSOMMABLE TECHNIQUE', 'CONSOMMABLE', 'AUCUN', 'non', 'Prysmian', '', '', 'ANC-0045'],
         'fournisseurs' => ['HUAWEI', 'Huawei Technologies Congo', 'M2006110000123A', '+242 06 000 00 00', 'contact@exemple.cg',
             'Brazzaville', 'M. Exemple', '30'],
         'vehicules' => ['123-AB-4', 'BZV-MAG', 'Toyota', 'Hilux', 'PICKUP', 'DIESEL', '2022', '45000', '80', '', '15/01/2022'],
+        'conditionnements' => ['CAB-FO-12', 'TOURET', '2000', 'Touret de 2 km', '', 'oui'],
         'stock_initial' => ['BZV-MAG', 'CAB-FO-12', '2000', 'GENERAL', '', '', '', '850'],
     ];
 
@@ -82,6 +94,7 @@ class Importateur
         private readonly Fournisseurs $fournisseurs,
         private readonly Flotte $flotte,
         private readonly Mouvements $mouvements,
+        private readonly Conditionnements $conditionnements,
     ) {}
 
     /** Modèle CSV (séparateur « ; », UTF-8 avec BOM : Excel l'ouvre directement avec les accents). */
@@ -93,8 +106,12 @@ class Importateur
             fn ($v) => str_contains($v, ';') ? '"'.$v.'"' : $v, self::EXEMPLES[$type]))."\r\n";
     }
 
-    public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer): array
+    /** Articles déjà présents : mis à jour avec les colonnes remplies (au lieu d'être ignorés). */
+    private bool $mettreAJour = false;
+
+    public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer, bool $mettreAJour = false): array
     {
+        $this->mettreAJour = $mettreAJour;
         [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal);
         $correspondance = self::correspondance($type, $entetes);
         $donnees = [];
@@ -102,7 +119,7 @@ class Importateur
             $donnees[$numero] = array_map(fn ($entete) => trim($brute[$entete] ?? ''), $correspondance);
         }
         $rapport = ['type' => $type, 'fichier' => $nomOriginal, 'simulation' => ! $appliquer, 'lignes_lues' => count($donnees),
-            'creees' => 0, 'ignorees' => 0, 'erreurs' => [], 'avertissements' => [], 'bons' => []];
+            'creees' => 0, 'modifiees' => 0, 'ignorees' => 0, 'mise_a_jour' => $mettreAJour, 'erreurs' => [], 'avertissements' => [], 'bons' => []];
 
         DB::beginTransaction();
         try {
@@ -111,13 +128,15 @@ class Importateur
                 'articles' => $this->articles($c, $donnees, $rapport),
                 'fournisseurs' => $this->fournisseursDe($c, $donnees, $rapport),
                 'vehicules' => $this->vehicules($c, $donnees, $rapport),
+                'conditionnements' => $this->conditionnementsDe($c, $donnees, $rapport),
                 'stock_initial' => $this->stockInitial($c, $donnees, $rapport),
             };
             usort($rapport['erreurs'], fn ($a, $b) => $a['ligne'] <=> $b['ligne']);
             $rapport['applique'] = $appliquer && $rapport['erreurs'] === [];
             if ($rapport['applique']) {
                 $this->journal->ecrire($c->id(), 'IMPORT', 'import', null,
-                    apres: ['type' => $type, 'fichier' => $nomOriginal, 'creees' => $rapport['creees'], 'ignorees' => $rapport['ignorees']]);
+                    apres: ['type' => $type, 'fichier' => $nomOriginal, 'creees' => $rapport['creees'], 'modifiees' => $rapport['modifiees'],
+                        'ignorees' => $rapport['ignorees']]);
                 DB::commit();
             } else {
                 DB::rollBack();
@@ -224,29 +243,58 @@ class Importateur
         }
     }
 
+    // ------------------------------------------------------------------ conditionnements (cartons, tourets…)
+    private function conditionnementsDe(Connecte $c, array $donnees, array &$rapport): void
+    {
+        $c->droits()->exiger('catalogue.articles.gerer');
+        foreach ($donnees as $numero => $l) {
+            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
+                self::obligatoire($l, 'reference', 'code', 'quantite');
+                $article = Article::where('reference', Texte::code($l['reference']))->first()
+                    ?? throw new \InvalidArgumentException("Article « {$l['reference']} » inconnu (importez d'abord les articles).");
+                if (DB::table('catalogue.conditionnements')->where('article_id', $article->id)->where('code', Texte::code($l['code']))->exists()) {
+                    $rapport['ignorees']++;
+
+                    return;
+                }
+                $quantite = Lecteur::nombre($l['quantite']) ?? throw new \InvalidArgumentException("Quantité « {$l['quantite']} » illisible.");
+                $this->conditionnements->creer($c, $article, ['code' => $l['code'], 'quantite' => (string) $quantite,
+                    'libelle' => ($l['libelle'] ?? '') ?: null, 'code_barres' => ($l['code_barres'] ?? '') ?: null,
+                    'par_defaut' => Lecteur::booleen($l['par_defaut'] ?? '')]);
+                $rapport['creees']++;
+            });
+        }
+    }
+
     // ------------------------------------------------------------------ articles
     private function articles(Connecte $c, array $donnees, array &$rapport): void
     {
         $c->droits()->exiger('catalogue.articles.gerer');
         foreach ($donnees as $numero => $l) {
-            self::ligne($numero, $rapport, function () use ($c, $l, &$rapport) {
-                self::obligatoire($l, 'reference', 'designation', 'unite');
-                if (Article::where('reference', Texte::code($l['reference']))->exists()) {
-                    $rapport['ignorees']++;
+            self::ligne($numero, $rapport, function () use ($c, $l, $numero, &$rapport) {
+                self::obligatoire($l, 'designation');
+                // Référence vide : automatique (préfixe famille + sous-famille + numéro), comme à l'écran
+                $existant = ($l['reference'] ?? '') === '' ? null : Article::where('reference', Texte::code($l['reference']))->first();
+                if ($existant !== null) {
+                    if (! $this->mettreAJour) {
+                        $rapport['ignorees']++;
+
+                        return;
+                    }
+                    $this->mettreAJourArticle($c, $existant, $l, $numero, $rapport);
+                    $rapport['modifiees']++;
 
                     return;
                 }
-                $unite = Unite::where('code', Texte::code($l['unite']))->value('id')
-                    ?? throw new \InvalidArgumentException("Unité « {$l['unite']} » inconnue.");
-                $famille = null;
-                if (($l['famille'] ?? '') !== '') {
-                    $famille = Famille::where('code', Texte::code($l['famille']))->value('id')
-                        ?? throw new \InvalidArgumentException("Famille « {$l['famille']} » inconnue (importez d'abord les familles).");
-                }
+                $unite = $this->unite($c, $l['unite'] ?? '', $numero, $rapport);
+                $famille = $this->familleDe($c, $l, $numero, $rapport);
+                $fournisseur = $this->fournisseurDe($c, $l['fournisseur'] ?? '', $numero, $rapport);
                 $suivi = self::choix($l['suivi'] ?? null, ['AUCUN', 'SERIE', 'LOT', 'NON'], 'AUCUN', 'suivi');
                 $codes = array_values(array_filter(array_map('trim', preg_split('/[|;,]/', $l['anciens_codes'] ?? ''))));
+                $reference = ($l['reference'] ?? '') !== '' ? $l['reference'] : Codes::reserverReference($famille);
                 $this->catalogue->creerArticle($c, [
-                    'reference' => $l['reference'], 'designation' => $l['designation'], 'unite_id' => $unite, 'famille_id' => $famille,
+                    'reference' => $reference, 'designation' => $l['designation'], 'unite_id' => $unite, 'famille_id' => $famille,
+                    'fournisseur_id' => $fournisseur,
                     'type_article' => self::choix($l['type'] ?? null, ['CONSOMMABLE', 'EQUIPEMENT', 'OUTILLAGE', 'PIECE_VEHICULE'], 'CONSOMMABLE', 'type'),
                     'mode_suivi' => $suivi === 'NON' ? 'AUCUN' : $suivi,
                     'perissable' => Lecteur::booleen($l['perissable'] ?? ''),
@@ -256,6 +304,159 @@ class Importateur
                 ]);
                 $rapport['creees']++;
             });
+        }
+    }
+
+    /** Équivalences des unités des anciens fichiers (« Pcs » = pièce = unité). */
+    private const UNITES_EQUIVALENTES = ['PCS' => 'U', 'PC' => 'U', 'PIECE' => 'U', 'PIECES' => 'U', 'UNITE' => 'U', 'UN' => 'U',
+        'PQT' => 'PAQUET', 'BTE' => 'BOITE', 'CRT' => 'CARTON', 'RLX' => 'ROULEAU', 'MTR' => 'M', 'ML' => 'M', 'MT' => 'M'];
+
+    /**
+     * Unité d'une ligne : par code, par nom ou par équivalence connue. Vide : « U » (avec un avertissement).
+     * Inconnue : créée si l'on a le droit de gérer les référentiels du catalogue, sinon erreur sur la ligne.
+     */
+    private function unite(Connecte $c, string $valeur, int $numero, array &$rapport): string
+    {
+        $valeur = trim($valeur);
+        if ($valeur === '') {
+            $rapport['avertissements'][] = ['ligne' => $numero, 'message' => 'Unité vide : « U » (unité) a été retenue.'];
+            $valeur = 'U';
+        }
+        $code = Texte::code($valeur);
+        $code = self::UNITES_EQUIVALENTES[strtoupper(Texte::pourRecherche($code))] ?? $code;
+        $id = Unite::where('code', $code)->value('id')
+            ?? Unite::whereRaw('lower(nom) = ?', [mb_strtolower($valeur)])->value('id');
+        if ($id !== null) {
+            return $id;
+        }
+        if (! $c->droits()->a('catalogue.referentiels.gerer')) {
+            throw new \InvalidArgumentException("Unité « {$valeur} » inconnue (créez-la dans Paramétrage → Unités).");
+        }
+        $u = $this->catalogue->creerUnite($c, ['code' => substr($code, 0, 12), 'nom' => $valeur, 'decimales' => 0]);
+        $rapport['avertissements'][] = ['ligne' => $numero, 'message' => "Unité « {$u->code} » créée."];
+
+        return $u->id;
+    }
+
+    /**
+     * Fournisseur habituel d'un article : par code ou par nom. Inconnu : créé (code proposé) si l'on gère les fournisseurs,
+     * sinon erreur sur la ligne. Vide : l'article est importé sans fournisseur, avec un avertissement (à compléter ensuite).
+     */
+    private function fournisseurDe(Connecte $c, string $valeur, int $numero, array &$rapport): ?string
+    {
+        $valeur = trim($valeur);
+        if ($valeur === '') {
+            $rapport['avertissements'][] = ['ligne' => $numero, 'message' => 'Sans fournisseur : à compléter (Articles → filtre « Sans fournisseur »).'];
+
+            return null;
+        }
+        $id = Fournisseur::where('code', Texte::code($valeur))->value('id')
+            ?? Fournisseur::whereRaw('lower(nom) = ?', [mb_strtolower($valeur)])->value('id');
+        if ($id !== null) {
+            return $id;
+        }
+        if (! $c->droits()->a('achats.fournisseurs.gerer')) {
+            throw new \InvalidArgumentException("Fournisseur « {$valeur} » inconnu (créez-le dans Achats → Fournisseurs).");
+        }
+        $f = $this->fournisseurs->creer($c, ['code' => Codes::proposer('fournisseur', $valeur), 'nom' => $valeur]);
+        $rapport['avertissements'][] = ['ligne' => $numero, 'message' => "Fournisseur « {$f->nom} » créé ({$f->code})."];
+
+        return $f->id;
+    }
+
+    /** Famille de l'article : la sous-famille si elle est donnée (sous sa famille), sinon la famille. */
+    private function familleDe(Connecte $c, array $l, int $numero, array &$rapport): ?string
+    {
+        $f = trim($l['famille'] ?? '');
+        $sf = trim($l['sous_famille'] ?? '');
+        if ($f === '' && $sf === '') {
+            throw new \InvalidArgumentException('Famille et sous-famille vides : chaque article doit être rangé dans une sous-famille.');
+        }
+        $parent = $f === '' ? null : $this->famille($c, $f, null, $numero, $rapport);
+        $id = $sf === '' ? $parent : $this->famille($c, $sf, $parent, $numero, $rapport, sousFamille: true);
+        // Famille seule (ou code d'une famille) : l'article va dans sa sous-famille « GÉNÉRAL »
+        $rangee = app(SousFamilles::class)->pourArticle($c, $id);
+        if ($rangee !== $id) {
+            $rapport['avertissements'][] = ['ligne' => $numero, 'message' => 'Sans sous-famille : rangé dans '.SousFamilles::libelle($rangee).'.'];
+        }
+
+        return $rangee;
+    }
+
+    /**
+     * Trouve une famille par son code ou son nom (sans tenir compte des accents ni des majuscules) ;
+     * une sous-famille est cherchée sous sa famille. Absente : créée si l'on a le droit, sinon erreur.
+     */
+    private function famille(Connecte $c, string $valeur, ?string $parentId, int $numero, array &$rapport, bool $sousFamille = false): string
+    {
+        $normalise = Texte::pourRecherche($valeur);
+        // Par code : une famille ne porte qu'un code ; dans la colonne « famille », il peut désigner une sous-famille
+        $parCode = Famille::where('code', Texte::code($valeur))
+            ->when($sousFamille && $parentId !== null, fn ($q) => $q->where('parent_id', $parentId))->value('id');
+        if ($parCode !== null) {
+            return $parCode;
+        }
+        $q = Famille::query()->whereRaw("translate(lower(nom), 'àâäáéèêëîïíôöóùûüúç', 'aaaaeeeeiiiooouuuuc') = ?", [$normalise]);
+        if ($sousFamille && $parentId !== null) {
+            $q->where('parent_id', $parentId);
+        } elseif (! $sousFamille) {
+            $q->whereNull('parent_id');
+        }
+        $id = $q->orderBy('code')->value('id');
+        if ($id !== null) {
+            return $id;
+        }
+        if (! $c->droits()->a('catalogue.referentiels.gerer')) {
+            throw new \InvalidArgumentException(($sousFamille ? 'Sous-famille' : 'Famille')." « {$valeur} » inconnue (créez-la dans Paramétrage → Familles).");
+        }
+        $nouvelle = $this->catalogue->creerFamille($c, ['code' => Codes::proposer('famille', $valeur, $parentId), 'nom' => $valeur, 'parent_id' => $parentId]);
+        DB::table('catalogue.familles')->where('id', $nouvelle->id)->update(['prefixe' => Codes::initiale($valeur)]);
+        $rapport['avertissements'][] = ['ligne' => $numero, 'message' => ($sousFamille ? 'Sous-famille' : 'Famille')." « {$valeur} » créée."];
+
+        return $nouvelle->id;
+    }
+
+    /**
+     * Mise à jour d'un article existant : seules les colonnes remplies changent. L'unité et le mode de suivi d'un article
+     * déjà utilisé ne peuvent pas changer (refus sur la ligne, comme à l'écran). Les anciens codes sont ajoutés s'ils manquent.
+     */
+    private function mettreAJourArticle(Connecte $c, Article $a, array $l, int $numero, array &$rapport): void
+    {
+        $modifs = ['designation' => $l['designation']];
+        if (trim($l['unite'] ?? '') !== '') {
+            $unite = $this->unite($c, $l['unite'], $numero, $rapport);
+            if ($unite !== $a->unite_id) {
+                $modifs['unite_id'] = $unite;
+            }
+        }
+        if (trim(($l['famille'] ?? '').($l['sous_famille'] ?? '')) !== '') {
+            $modifs['famille_id'] = $this->familleDe($c, $l, $numero, $rapport);
+        }
+        if (trim($l['fournisseur'] ?? '') !== '') {
+            $modifs['fournisseur_id'] = $this->fournisseurDe($c, $l['fournisseur'], $numero, $rapport);
+        }
+        if (($l['type'] ?? '') !== '') {
+            $modifs['type_article'] = self::choix($l['type'], ['CONSOMMABLE', 'EQUIPEMENT', 'OUTILLAGE', 'PIECE_VEHICULE'], 'CONSOMMABLE', 'type');
+        }
+        if (($l['suivi'] ?? '') !== '') {
+            $suivi = self::choix($l['suivi'], ['AUCUN', 'SERIE', 'LOT', 'NON'], 'AUCUN', 'suivi');
+            $modifs['mode_suivi'] = $suivi === 'NON' ? 'AUCUN' : $suivi;
+        }
+        if (($l['perissable'] ?? '') !== '') {
+            $modifs['perissable'] = Lecteur::booleen($l['perissable']);
+        }
+        foreach (['marque', 'modele', 'code_barres'] as $champ) {
+            if (($l[$champ] ?? '') !== '') {
+                $modifs[$champ] = $l[$champ];
+            }
+        }
+        $this->catalogue->modifierArticle($c, $a, $modifs);
+
+        foreach (array_filter(array_map('trim', preg_split('/[|;,]/', $l['anciens_codes'] ?? ''))) as $code) {
+            $deja = DB::table('catalogue.codes_articles')->where('article_id', $a->id)->where('code', Texte::code($code))->exists();
+            if (! $deja) {
+                $this->catalogue->ajouterCode($c, $a, ['code' => $code, 'origine' => 'ANCIEN']);
+            }
         }
     }
 

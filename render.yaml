@@ -1,0 +1,49 @@
+# Render « Blueprint » : API Logistique en service Docker gratuit à Francfort (proche de Supabase Irlande).
+# Les valeurs secrètes (sync: false) sont demandées par Render à la création, jamais écrites ici.
+services:
+  - type: web
+    name: logistique-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /sante
+    envVars:
+      - key: APP_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        value: aws-0-eu-west-1.pooler.supabase.com
+      - key: DB_PORT
+        value: "6543"
+      - key: DB_DATABASE
+        value: postgres
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: DB_EMULER_PREPARATIONS
+        value: "true"
+      - key: FICHIERS_DISQUE
+        value: s3
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: eu-west-1
+      - key: AWS_BUCKET
+        value: pieces-jointes
+      - key: AWS_ENDPOINT
+        sync: false
+      - key: AWS_USE_PATH_STYLE_ENDPOINT
+        value: "true"
+      - key: CRON_SECRET
+        generateValue: true
+      - key: SOCLE_MEMOIRE_SECONDES
+        value: "30"

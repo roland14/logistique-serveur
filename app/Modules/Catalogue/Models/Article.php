@@ -3,6 +3,7 @@
 namespace App\Modules\Catalogue\Models;
 
 use App\Commun\BaseDeDonnees\Modele;
+use App\Modules\Achats\Models\Fournisseur;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -21,6 +22,12 @@ class Article extends Modele
     public function famille(): BelongsTo
     {
         return $this->belongsTo(Famille::class, 'famille_id');
+    }
+
+    /** Fournisseur habituel de l'article. */
+    public function fournisseur(): BelongsTo
+    {
+        return $this->belongsTo(Fournisseur::class);
     }
 
     public function unite(): BelongsTo

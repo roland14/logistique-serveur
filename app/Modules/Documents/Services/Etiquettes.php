@@ -5,14 +5,17 @@ namespace App\Modules\Documents\Services;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Pdf\Format;
 use App\Commun\Pdf\Pdf;
+use App\Modules\Catalogue\Services\Conditionnements;
 use App\Modules\Socle\Securite\Connecte;
 use App\Modules\Stock\Services\Consultation;
+use App\Modules\Stock\Services\Quantites;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Étiquettes à code-barres (Code 128) sur planches A4 autocollantes (3 × 8 par défaut, réglable dans config/documents.php).
  *
  * - articles : code-barres = référence de l'article ;
+ * - conditionnements (cartons…) : code-barres du carton, ou « RÉFÉRENCE*CODE » ;
  * - emplacements : code-barres = « SITE/EMPLACEMENT » (ex. BZV/A-01-02) ;
  * - matériel d'un bon d'entrée : une étiquette par numéro de série (code-barres = numéro de série),
  *   ou par ligne (référence, lot et péremption) pour les autres articles.
@@ -41,6 +44,28 @@ class Etiquettes
         }
 
         return ['nom' => 'etiquettes-articles.pdf', 'contenu' => $this->planches($etiquettes, $decalage, $cadre)];
+    }
+
+    /** Étiquettes de cartons (et autres conditionnements) : le code-barres donne l'article et le contenu en une lecture. */
+    public function conditionnements(Connecte $c, array $ids, int $copies = 1, int $decalage = 0, bool $cadre = false): array
+    {
+        $liste = DB::table('catalogue.conditionnements as k')->join('catalogue.articles as a', 'a.id', '=', 'k.article_id')
+            ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
+            ->whereIn('k.id', array_unique($ids))->orderBy('a.reference')->orderBy('k.code')
+            ->get(['k.*', 'a.reference', 'a.designation', 'u.code as unite']);
+        if ($liste->count() !== count(array_unique($ids))) {
+            throw ErreurMetier::introuvable('Conditionnement introuvable.');
+        }
+        $etiquettes = [];
+        foreach ($liste as $k) {
+            $texte = $k->code.' de '.Quantites::texte(Quantites::milliemes($k->quantite)).' '.$k->unite;
+            for ($i = 0; $i < $copies; $i++) {
+                $etiquettes[] = ['code' => Conditionnements::codeEtiquette($k, $k->reference), 'titre' => $k->designation, 'texte' => $texte,
+                    'bas' => $k->reference, 'droite' => $k->libelle ?? ''];
+            }
+        }
+
+        return ['nom' => 'etiquettes-conditionnements.pdf', 'contenu' => $this->planches($etiquettes, $decalage, $cadre)];
     }
 
     /** @return array{nom: string, contenu: string} */

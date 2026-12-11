@@ -1,0 +1,27 @@
+# Tâches planifiées de l'API de test (Render gratuit n'a pas de cron) : GitHub appelle l'adresse protégée.
+# Réglages du dépôt → Secrets and variables → Actions : API_URL (ex. https://logistique-api.onrender.com) et CRON_SECRET.
+name: Taches planifiees
+on:
+  schedule:
+    - cron: '30 4 * * *'   # alertes chaque jour à 5 h 30 heure de Brazzaville (GitHub compte en UTC)
+    - cron: '0 1 * * 0'    # purge le dimanche
+  workflow_dispatch:
+    inputs:
+      tache:
+        description: 'alertes, purger ou courriels'
+        default: alertes
+jobs:
+  appeler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appeler la tâche
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then T="${{ inputs.tache }}";
+          elif [ "${{ github.event.schedule }}" = "0 1 * * 0" ]; then T=purger; else T=alertes; fi
+          # premier appel pour réveiller le service (Render gratuit s'endort après 15 min), puis l'appel réel
+          curl -s -o /dev/null --max-time 120 "$API_URL/sante" || true
+          curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "$API_URL/v1/systeme/taches/$T"

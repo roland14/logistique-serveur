@@ -3,6 +3,7 @@
 namespace App\Modules\Achats\Http\Controllers;
 
 use App\Commun\Http\Pagination;
+use App\Modules\Catalogue\Services\Conditionnements;
 use App\Modules\Achats\Services\Retours;
 use App\Modules\Socle\Securite\Connecte;
 use Illuminate\Http\JsonResponse;
@@ -43,6 +44,7 @@ class RetoursController
 
     public function store(Request $request): JsonResponse
     {
+        self::saisieParConditionnement($request);
         $d = $request->validate([
             'site_id' => ['required', 'uuid'],
             'fournisseur_id' => ['required', 'uuid'],
@@ -51,6 +53,7 @@ class RetoursController
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'date_retour' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'ignorer_reservations' => ['sometimes', 'boolean'],
+            'forcer_garantie' => ['sometimes', 'boolean'],
             ...self::LIGNES,
         ]);
         $c = Connecte::depuis($request);
@@ -76,6 +79,7 @@ class RetoursController
     /** Remplacement ou réparation : le matériel revient (bon d'entrée au coût de départ). */
     public function recevoir(Request $request, string $retour): JsonResponse
     {
+        self::saisieParConditionnement($request);
         $d = $request->validate([
             'reglement' => ['required', 'in:REMPLACEMENT,REPARATION'],
             'numero_bl' => ['sometimes', 'nullable', 'string', 'max:60'],
@@ -87,5 +91,13 @@ class RetoursController
         $this->retours->recevoir($c, $retour, $d);
 
         return response()->json($this->retours->detail($c, $retour), 201);
+    }
+
+    /** Lignes saisies par conditionnement (« conditionnement_id » et « nombre ») : quantité en unité de base. */
+    private static function saisieParConditionnement(Request $request): void
+    {
+        if (is_array($lignes = $request->input('lignes'))) {
+            $request->merge(['lignes' => Conditionnements::convertir($lignes)]);
+        }
     }
 }

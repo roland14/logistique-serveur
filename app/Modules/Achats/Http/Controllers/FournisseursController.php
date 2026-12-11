@@ -2,6 +2,7 @@
 
 namespace App\Modules\Achats\Http\Controllers;
 
+use App\Modules\Referentiels\Services\Codes;
 use App\Commun\Http\Pagination;
 use App\Modules\Achats\Http\Requests\FournisseurRequest;
 use App\Modules\Achats\Models\Fournisseur;
@@ -35,7 +36,12 @@ class FournisseursController
 
     public function store(FournisseurRequest $request): JsonResponse
     {
-        return response()->json(self::sortie($this->fournisseurs->creer(Connecte::depuis($request), $request->validated())), 201);
+        $d = $request->validated();
+        if (trim((string) ($d['code'] ?? '')) === '') {
+            $d['code'] = Codes::proposer('fournisseur', $d['nom']);
+        }
+
+        return response()->json(self::sortie($this->fournisseurs->creer(Connecte::depuis($request), $d)), 201);
     }
 
     public function update(FournisseurRequest $request, Fournisseur $fournisseur): JsonResponse

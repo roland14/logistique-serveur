@@ -155,8 +155,12 @@ class Documents
         ]);
 
         $devise = $cmd['devise'];
-        $lignes = array_map(fn ($l) => [(string) $l['ligne'], $l['reference'], [$l['designation'], $l['commentaire']], $l['unite'],
-            Format::quantite($l['quantite']), Format::montant($l['prix_unitaire'], $devise), Format::montant($l['montant'], $devise)],
+        $lignes = array_map(fn ($l) => [(string) $l['ligne'], $l['reference'],
+            [$l['designation'], trim(implode("\n", array_filter([
+                ($l['nombre_conditionnements'] ?? null) ? 'Soit '.Format::quantite($l['nombre_conditionnements']).' '.$l['conditionnement']
+                    .' de '.Format::quantite($l['quantite_par_conditionnement']).' '.$l['unite'] : null,
+                $l['commentaire']])))],
+            $l['unite'], Format::quantite($l['quantite']), Format::montant($l['prix_unitaire'], $devise), Format::montant($l['montant'], $devise)],
             $cmd['lignes']);
         $f->tableau([
             ['titre' => 'N°', 'largeur' => 8, 'align' => 'D'],

@@ -29,6 +29,6 @@ class Connecte
 
     public function droits(): Droits
     {
-        return $this->droits ??= Droits::calculer($this->utilisateur->id);
+        return $this->droits ??= Memoire::droits($this->utilisateur->id);
     }
 }

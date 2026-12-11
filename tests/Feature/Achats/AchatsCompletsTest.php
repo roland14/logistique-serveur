@@ -26,10 +26,10 @@ class AchatsCompletsTest extends TestCase
     {
         parent::setUp();
         $this->preparerStock();
-        $this->demandeur = $this->connecterAvec(['achats.da.saisir'], [$this->site]);
-        $this->approbateur = $this->connecterAvec(['achats.consulter', 'achats.da.approuver', 'achats.commandes.valider'], [$this->site]);
+        $this->demandeur = $this->connecterAvec(['achats.da.saisir', 'achats.prix.voir'], [$this->site]);
+        $this->approbateur = $this->connecterAvec(['achats.consulter', 'achats.da.approuver', 'achats.commandes.valider', 'achats.prix.voir'], [$this->site]);
         $this->acheteur = $this->connecterAvec([...self::TOUS_DROITS_STOCK, 'achats.consulter', 'achats.commandes.saisir',
-            'achats.consultations.gerer', 'achats.retours.saisir', 'achats.fournisseurs.gerer', 'achats.fournisseurs.evaluer'], [$this->site]);
+            'achats.consultations.gerer', 'achats.retours.saisir', 'achats.fournisseurs.gerer', 'achats.fournisseurs.evaluer', 'achats.prix.voir'], [$this->site]);
     }
 
     private function fournisseur(string $nom): array
@@ -60,7 +60,7 @@ class AchatsCompletsTest extends TestCase
         $four = $this->fournisseur('Huawei Technologies Congo');
         $this->postJson("/v1/achats/demandes-achat/{$da['id']}/commander", ['fournisseur_id' => $four['id']], $this->acheteur)
             ->assertStatus(400)->assertJsonPath('erreur.code', 'STATUT_INCOMPATIBLE');
-        $moiMeme = $this->connecterAvec(['achats.da.saisir', 'achats.da.approuver', 'achats.consulter'], [$this->site]);
+        $moiMeme = $this->connecterAvec(['achats.da.saisir', 'achats.da.approuver', 'achats.consulter', 'achats.prix.voir'], [$this->site]);
         $mienne = $this->postJson('/v1/achats/demandes-achat', ['site_id' => $this->site->id, 'objet' => 'Outillage',
             'lignes' => [['article_id' => $a->id, 'quantite' => 1]]], $moiMeme)->assertCreated()->json();
         $this->postJson("/v1/achats/demandes-achat/{$mienne['id']}/approuver", [], $moiMeme)->assertForbidden()

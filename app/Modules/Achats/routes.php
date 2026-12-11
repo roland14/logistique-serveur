@@ -22,7 +22,7 @@ Route::pattern('consultation', '[0-9a-fA-F-]{36}');
 Route::pattern('retour', '[0-9a-fA-F-]{36}');
 Route::pattern('demande', '[0-9a-fA-F-]{36}');
 
-Route::middleware('connecte')->prefix('achats')->group(function () {
+Route::middleware(['connecte', \App\Commun\Http\Middleware\MasquerPrix::class])->prefix('achats')->group(function () {
 
     // ------------------------------------------------------------ fournisseurs (consultation ouverte aux utilisateurs connectés)
     Route::get('fournisseurs', [FournisseursController::class, 'index']);
@@ -59,6 +59,7 @@ Route::middleware('connecte')->prefix('achats')->group(function () {
     Route::get('demandes-achat', [DemandesAchatController::class, 'index']);
     Route::get('demandes-achat/{demande}', [DemandesAchatController::class, 'show']);
     Route::post('demandes-achat', [DemandesAchatController::class, 'store'])->middleware('permission:achats.da.saisir');
+    Route::patch('demandes-achat/{demande}', [DemandesAchatController::class, 'update']);   // l'auteur ou un approbateur (service)
     Route::middleware('permission:achats.da.approuver')->group(function () {
         Route::post('demandes-achat/{demande}/approuver', [DemandesAchatController::class, 'approuver']);
         Route::post('demandes-achat/{demande}/rejeter', [DemandesAchatController::class, 'rejeter']);

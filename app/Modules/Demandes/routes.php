@@ -14,10 +14,9 @@ use Illuminate\Support\Facades\Route;
 Route::pattern('demande', '[0-9a-fA-F-]{36}');
 
 Route::middleware('connecte')->prefix('demandes')->group(function () {
-    Route::middleware('permission:demandes.consulter')->group(function () {
-        Route::get('/', [DemandesController::class, 'index']);
-        Route::get('{demande}', [DemandesController::class, 'show']);
-    });
+    // Consultation : tout le site avec « demandes.consulter » ; sinon ses propres demandes (« demandes.saisir »).
+    Route::get('/', [DemandesController::class, 'index']);
+    Route::get('{demande}', [DemandesController::class, 'show']);
     Route::post('/', [DemandesController::class, 'store'])->middleware('permission:demandes.saisir');
     Route::post('{demande}/approuver', [DemandesController::class, 'approuver'])->middleware('permission:demandes.approuver');
     Route::post('{demande}/rejeter', [DemandesController::class, 'rejeter'])->middleware('permission:demandes.approuver');

@@ -2,11 +2,14 @@
 
 namespace App\Modules\Stock\Http\Requests;
 
+use App\Modules\Catalogue\Http\Requests\SaisieParConditionnement;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** Expédition d'un transfert vers un autre site. */
 class ExpeditionRequest extends FormRequest
 {
+    use SaisieParConditionnement;
+
     public function rules(): array
     {
         return [
@@ -26,6 +29,7 @@ class ExpeditionRequest extends FormRequest
             'lignes.*.series.*' => ['string', 'max:80'],
             'lignes.*.quantite' => ['required', 'numeric', 'gt:0', 'max:99999999999', 'decimal:0,3'],
             'lignes.*.emplacement_id' => ['sometimes', 'nullable', 'uuid'],
+            ...self::reglesConditionnement(),
         ];
     }
 }

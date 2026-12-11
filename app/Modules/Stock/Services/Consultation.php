@@ -6,6 +6,7 @@ use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
 use App\Modules\Catalogue\Models\Article;
 use App\Modules\Catalogue\Models\Unite;
+use App\Modules\Catalogue\Services\Conditionnements;
 use App\Modules\Socle\Models\Site;
 use App\Modules\Socle\Securite\Connecte;
 use App\Modules\Stock\Models\Piece;
@@ -138,15 +139,18 @@ class Consultation
             $parSite[$r->site_id]['en_transit'] = Quantites::milliemes($r->en_transit);
         }
         $codes = DB::table('socle.sites')->whereIn('id', array_keys($parSite))->pluck('code', 'id');
+        $unite = Unite::whereKey($article->unite_id)->value('code');
         $lignes = [];
         foreach ($parSite as $id => $v) {
+            $disponible = max(0, $v['quantite'] - $v['quarantaine'] - ($reserve = Reservations::quantite($id, $article->id)));
             $lignes[] = [
                 'site_id' => $id,
                 'site' => $codes[$id] ?? null,
                 'quantite' => $v['quantite'] / 1000,
                 'quarantaine' => $v['quarantaine'] / 1000,
-                'reserve' => ($reserve = Reservations::quantite($id, $article->id)) / 1000,
-                'disponible' => max(0, $v['quantite'] - $v['quarantaine'] - $reserve) / 1000,
+                'reserve' => $reserve / 1000,
+                'disponible' => $disponible / 1000,
+                'disponible_en_conditionnements' => Conditionnements::decomposer($article->id, $disponible, $unite),   // « 12 CARTON + 5 U »
                 'en_transit' => $v['en_transit'] / 1000,
             ];
         }
@@ -156,7 +160,8 @@ class Consultation
             'article_id' => $article->id,
             'reference' => $article->reference,
             'designation' => $article->designation,
-            'unite' => Unite::whereKey($article->unite_id)->value('code'),
+            'unite' => $unite,
+            'conditionnements' => Conditionnements::lister($article->id, actifsSeulement: true),
             'total_disponible' => array_sum(array_column($lignes, 'disponible')),
             'sites' => $lignes,
         ];
@@ -262,7 +267,8 @@ class Consultation
             ->join('socle.sites as si', 'si.id', '=', 'p.site_id')
             ->join('socle.utilisateurs as ut', 'ut.id', '=', 'p.cree_par')
             ->leftJoin('socle.directions as d', 'd.id', '=', 'p.direction_id')
-            ->select('p.*', 'si.code as site', 'ut.nom_complet as auteur', 'd.nom as direction',
+            ->leftJoin('stock.emplois as em', 'em.id', '=', 'p.emploi_id')
+            ->select('p.*', 'si.code as site', 'ut.nom_complet as auteur', 'd.nom as direction', 'em.libelle as emploi',
                 DB::raw('(select count(*) from stock.mouvements m where m.piece_id = p.id) as nb_lignes'));
     }
 
@@ -325,11 +331,14 @@ class Consultation
             'statut' => $p->statut,
             'nb_lignes' => (int) $p->nb_lignes,
             'fournisseur' => $p->fournisseur,
+            'fournisseur_id' => $p->fournisseur_id ?? null,
             'numero_bl' => $p->numero_bl,
             'demandeur' => $p->demandeur,
             'beneficiaire' => $p->beneficiaire,
             'direction' => $p->direction,
             'projet' => $p->projet,
+            'emploi_id' => $p->emploi_id ?? null,
+            'emploi' => $p->emploi ?? null,
             'cree_par' => $p->auteur,
             'cree_le' => Carbon::parse($p->cree_le)->toIso8601String(),
         ];

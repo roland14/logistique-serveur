@@ -298,6 +298,6 @@ class Installations
             ->orderByRaw('p.date_depose desc nulls first')->get()
             ->filter(fn ($p) => $c->droits()->aSurSite('equipements.consulter', $p->site_id))->map(fn ($p) => self::pose($p))->values()->all();
 
-        return ['numero_serie' => Suivi::numero($numero), 'poses' => $poses];
+        return ['numero_serie' => Suivi::numero($numero), 'poses' => $poses, 'garantie' => Garanties::etat($articleId, $numero)];
     }
 }

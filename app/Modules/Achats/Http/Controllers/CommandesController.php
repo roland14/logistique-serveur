@@ -2,6 +2,7 @@
 
 namespace App\Modules\Achats\Http\Controllers;
 
+use App\Modules\Achats\Services\ArticlesFournisseurs;
 use App\Commun\Http\Pagination;
 use App\Modules\Achats\Http\Requests\CommandeRequest;
 use App\Modules\Achats\Http\Requests\ReceptionCommandeRequest;
@@ -43,8 +44,10 @@ class CommandesController
     {
         $c = Connecte::depuis($request);
         $commande = $this->commandes->saisir($c, $request->validated());
+        // Enregistré déjà validé (bon du service achats) : ses articles sont rattachés au fournisseur tout de suite
+        $liens = $commande->statut === 'VALIDEE' ? ArticlesFournisseurs::lierCommande($commande->id) : 0;
 
-        return response()->json($this->commandes->detail($c, $commande->id), 201);
+        return response()->json([...self::avecNouveaux($this->commandes->detail($c, $commande->id)), 'liens_crees' => $liens], 201);
     }
 
     public function update(CommandeRequest $request, string $commande): JsonResponse
@@ -52,15 +55,17 @@ class CommandesController
         $c = Connecte::depuis($request);
         $this->commandes->modifier($c, $commande, $request->validated());
 
-        return response()->json($this->commandes->detail($c, $commande));
+        return response()->json(self::avecNouveaux($this->commandes->detail($c, $commande)));
     }
 
     public function valider(Request $request, string $commande): JsonResponse
     {
         $c = Connecte::depuis($request);
         $this->commandes->valider($c, $commande);
+        // Validé : ses articles sont désormais achetés chez ce fournisseur (liens créés s'ils manquaient)
+        $liens = ArticlesFournisseurs::lierCommande($commande);
 
-        return response()->json($this->commandes->detail($c, $commande));
+        return response()->json([...$this->commandes->detail($c, $commande), 'liens_crees' => $liens]);
     }
 
     public function receptionner(ReceptionCommandeRequest $request, string $commande): JsonResponse
@@ -94,5 +99,13 @@ class CommandesController
         $f = $request->validate(['site_id' => ['required', 'uuid']]);
 
         return response()->json($approvisionnement->suggestions(Connecte::depuis($request), $f['site_id']));
+    }
+
+    /** Articles jamais achetés chez ce fournisseur : signalés (le lien sera créé à la validation). */
+    private static function avecNouveaux(array $detail): array
+    {
+        $nouveaux = ArticlesFournisseurs::nouveauxPourCommande($detail['fournisseur_id'], array_column($detail['lignes'], 'article_id'));
+
+        return [...$detail, 'articles_nouveaux_chez_fournisseur' => $nouveaux];
     }
 }

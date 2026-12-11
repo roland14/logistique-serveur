@@ -2,11 +2,15 @@
 
 namespace App\Modules\Stock\Http\Requests;
 
+use App\Modules\Catalogue\Http\Requests\SaisieParConditionnement;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 
 /** Champs communs aux bons d'entrée et de sortie. */
 abstract class BonRequest extends FormRequest
 {
+    use SaisieParConditionnement;
+
     /** @return array<string, array<int, string>> */
     protected function communes(): array
     {
@@ -16,7 +20,14 @@ abstract class BonRequest extends FormRequest
             'direction_id' => ['sometimes', 'nullable', 'uuid'],
             'demandeur' => ['sometimes', 'nullable', 'string', 'max:150'],
             'projet' => ['sometimes', 'nullable', 'string', 'max:120'],
+            // Usage du matériel (raccordement, maintenance…) : liste gérée à l'écran
+            'emploi_id' => ['sometimes', 'nullable', 'uuid', function (string $champ, mixed $v, \Closure $echec) {
+                if ($v !== null && ! DB::table('stock.emplois')->where('id', $v)->exists()) {
+                    $echec('Emploi inconnu.');
+                }
+            }],
             'fournisseur' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'fournisseur_id' => ['sometimes', 'nullable', 'uuid'],
             'reference_externe' => ['sometimes', 'nullable', 'string', 'max:80'],
             'commentaire' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'confirmer_doublon' => ['sometimes', 'boolean'],
@@ -29,6 +40,7 @@ abstract class BonRequest extends FormRequest
             'lignes.*.quantite' => ['required', 'numeric', 'gt:0', 'max:99999999999', 'decimal:0,3'],
             'lignes.*.emplacement_id' => ['sometimes', 'nullable', 'uuid'],
             'lignes.*.prix_unitaire' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:99999999999999', 'decimal:0,4'],
+            ...self::reglesConditionnement(),
         ];
     }
 }

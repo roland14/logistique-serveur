@@ -30,6 +30,7 @@ Route::middleware('connecte')->prefix('documents')->group(function () {
     Route::middleware('permission:stock.consulter')->prefix('etiquettes')->group(function () {
         Route::get('articles', [DocumentsController::class, 'etiquettesArticles']);
         Route::get('emplacements', [DocumentsController::class, 'etiquettesEmplacements']);
+        Route::get('conditionnements', [DocumentsController::class, 'etiquettesConditionnements']);
         Route::get('bons/{piece}', [DocumentsController::class, 'etiquettesBon'])->whereUuid('piece');
     });
 });

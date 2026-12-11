@@ -35,7 +35,7 @@ class ImportsTest extends TestCase
     public function test_modele_a_telecharger(): void
     {
         $r = $this->get('/v1/imports/articles/modele', $this->importeur)->assertOk();
-        $this->assertStringContainsString('reference (*);designation (*);unite (*)', $r->getContent());
+        $this->assertStringContainsString('reference;designation (*);unite;famille;sous_famille', $r->getContent());
         $this->get('/v1/imports/inconnu/modele', [...$this->importeur, 'Accept' => 'application/json'])->assertNotFound();
     }
 
@@ -51,12 +51,12 @@ class ImportsTest extends TestCase
         $this->assertSame(Famille::where('code', $f)->value('id'), Famille::where('code', "{$f}-SF")->value('parent_id'));
         $this->importer('familles', $familles, true)->assertOk()->assertJsonPath('ignorees', 2);
 
-        // Une erreur (unité inconnue, ligne 4) : rien n'est enregistré, même les lignes correctes
+        // Une erreur (suivi non permis, ligne 4) : rien n'est enregistré, même les lignes correctes
         $r1 = $this->code('ESA');
         $r2 = $this->code('ESA');
         $articles = "Référence;Désignation;Unité;Famille;Suivi;Anciens codes\n"
             ."{$r1};Câble « essai »;M;{$f}-SF;;OLD-{$r1}|OLD2-{$r1}\n{$r2};ONT essai;U;{$f};série;\n"
-            ."{$this->code('ESA')};Article faux;CAISSE;;;\n";
+            ."{$this->code('ESA')};Article faux;U;;inconnu;\n";
         $erreur = $this->importer('articles', $articles, true)->assertOk()->json();
         $this->assertFalse($erreur['applique']);
         $this->assertSame([4], array_column($erreur['erreurs'], 'ligne'));

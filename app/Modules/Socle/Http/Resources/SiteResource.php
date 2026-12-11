@@ -15,6 +15,7 @@ class SiteResource extends JsonResource
             'nom' => $this->nom,
             'type_site' => $this->type_site,
             'localite' => $this->localite,
+            'localite_id' => $this->localite_id,
             'adresse' => $this->adresse,
             'telephone' => $this->telephone,
             'actif' => $this->actif,

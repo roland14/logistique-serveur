@@ -1,0 +1,214 @@
+/* Couleurs de l'application (clair / sombre), dans l'esprit Horizon UI. */
+:root {
+  --fond: #f4f7fe;
+  --carte: #ffffff;
+  --texte: #2b3674;
+  --texte-doux: #a3aed0;
+  --bordure: #e9edf7;
+  --icone-fond: #f4f7fe;
+  --barre-bas-hauteur: 64px;
+}
+
+[data-mantine-color-scheme='dark'] {
+  --fond: #0b1437;
+  --carte: #111c44;
+  --texte: #ffffff;
+  --texte-doux: #a3aed0;
+  --bordure: rgba(255, 255, 255, 0.08);
+  --icone-fond: #1b254b;
+}
+
+html,
+body {
+  background: var(--fond);
+  color: var(--texte);
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Cartes et papiers : blanc (ou marine en sombre), sans bordure */
+.mantine-Card-root,
+.mantine-Paper-root {
+  background: var(--carte);
+}
+
+.texte-doux {
+  color: var(--texte-doux);
+}
+
+.titre-page {
+  color: var(--texte);
+  letter-spacing: -0.02em;
+}
+
+/* Pastille d'icône ronde des cartes de chiffres */
+.pastille {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: 50%;
+  background: var(--icone-fond);
+  color: var(--mantine-color-marque-7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-mantine-color-scheme='dark'] .pastille {
+  color: #ffffff;
+}
+
+.pastille-degrade {
+  background: linear-gradient(90deg, #4481eb 0%, #04befe 100%);
+  color: #ffffff;
+}
+
+.carte-cliquable {
+  transition: transform 120ms ease, box-shadow 120ms ease;
+  cursor: pointer;
+}
+
+.carte-cliquable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+/* Lien actif du menu : texte foncé + barre violette à droite, comme Horizon */
+.lien-menu {
+  position: relative;
+  border-radius: 0;
+  padding-left: 28px;
+  color: var(--texte-doux);
+  font-weight: 500;
+}
+
+.lien-menu[data-active] {
+  background: transparent;
+  color: var(--texte);
+  font-weight: 700;
+}
+
+.lien-menu[data-active] .mantine-NavLink-section {
+  color: var(--mantine-color-marque-7);
+}
+
+[data-mantine-color-scheme='dark'] .lien-menu[data-active] .mantine-NavLink-section {
+  color: var(--mantine-color-marque-4);
+}
+
+.lien-menu[data-active]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  border-radius: 5px;
+  background: var(--mantine-color-marque-7);
+}
+
+.lien-menu:hover {
+  background: var(--icone-fond);
+}
+
+/* Bandeau d'en-tête translucide (effet verre) */
+.entete {
+  background: color-mix(in srgb, var(--fond) 70%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: none;
+}
+
+/* Barre de navigation du bas (téléphone) */
+.barre-bas {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  height: calc(var(--barre-bas-hauteur) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--carte);
+  box-shadow: 0 -6px 24px rgba(112, 144, 176, 0.14);
+  display: flex;
+}
+
+.barre-bas a,
+.barre-bas button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--texte-doux);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  font-family: inherit;
+}
+
+.barre-bas a[aria-current='page'] {
+  color: var(--mantine-color-marque-7);
+  font-weight: 700;
+}
+
+.barre-bas .bouton-scan {
+  color: #ffffff;
+}
+
+.barre-bas .bouton-scan span.rond {
+  width: 52px;
+  height: 52px;
+  margin-top: -22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #868cff 0%, #4318ff 100%);
+  box-shadow: 0 8px 20px rgba(67, 24, 255, 0.35);
+}
+
+.espace-barre-bas {
+  height: calc(var(--barre-bas-hauteur) + env(safe-area-inset-bottom) + 16px);
+}
+
+/* Panneau dégradé de l'écran de connexion */
+.panneau-marque {
+  background: linear-gradient(135deg, #868cff 0%, #4318ff 100%);
+  border-bottom-left-radius: 200px;
+  color: #ffffff;
+}
+
+/* Vidéo du scanner */
+.video-scan {
+  width: 100%;
+  max-height: 60vh;
+  border-radius: 16px;
+  background: #000000;
+  object-fit: cover;
+}
+
+.cadre-scan {
+  position: relative;
+}
+
+.cadre-scan::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 50%;
+  height: 2px;
+  background: #ff4d4f;
+  box-shadow: 0 0 8px #ff4d4f;
+}
+
+/* Nombres et montants des tableaux : jamais coupés sur deux lignes */
+.mantine-Table-td[style*='text-align: right'],
+.mantine-Table-th[style*='text-align: right'] {
+  white-space: nowrap;
+}

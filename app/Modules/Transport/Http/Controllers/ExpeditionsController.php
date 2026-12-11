@@ -16,7 +16,7 @@ class ExpeditionsController
     public function index(Request $request): JsonResponse
     {
         $f = $request->validate(['site_id' => ['nullable', 'uuid'], 'statut' => ['nullable', 'in:PREPAREE,EN_ROUTE,LIVREE,ECHEC,ANNULEE'],
-            'mission_id' => ['nullable', 'uuid'], 'en_retard' => ['nullable', 'boolean'], 'recherche' => ['nullable', 'string', 'max:100']]);
+            'mission_id' => ['nullable', 'uuid'], 'type' => ['nullable', 'in:nivellement,livraison'], 'en_retard' => ['nullable', 'boolean'], 'recherche' => ['nullable', 'string', 'max:100']]);
         $f['en_retard'] = $request->boolean('en_retard');
 
         return Pagination::reponse($this->expeditions->lister(Connecte::depuis($request), $f), $request, fn ($e) => Expeditions::resume($e));

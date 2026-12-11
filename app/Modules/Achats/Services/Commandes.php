@@ -36,29 +36,58 @@ class Commandes
     {
         $siteId = strtolower($d['site_id']);
         $c->droits()->exigerSite('achats.commandes.saisir', $siteId);
+        // Bon déjà passé et validé par le service achats (hors application) : on l'enregistre directement validé.
+        $externe = (bool) ($d['externe'] ?? false);
+        if ($externe) {
+            $c->droits()->exigerSite('achats.commandes.valider', $siteId);
+            if (trim((string) ($d['numero_achats'] ?? '')) === '') {
+                throw ErreurMetier::regle('NUMERO_ACHATS_REQUIS', 'Indiquez le numéro du bon de commande du service achats.');
+            }
+            if (($d['date_commande'] ?? null) && $d['date_commande'] > Dates::aujourdhui()->toDateString()) {
+                throw ErreurMetier::regle('DATE_COMMANDE_FUTURE', 'La date du bon de commande ne peut pas être dans le futur.');
+            }
+        } else {
+            self::controlerDateLivraison($d['date_livraison_prevue'] ?? null);
+        }
         $site = Emplacements::siteActif($siteId);
         $fournisseur = self::fournisseurActif($d['fournisseur_id']);
         $lignes = self::controlerLignes($d['lignes']);
-        self::controlerDateLivraison($d['date_livraison_prevue'] ?? null);
+        if ($externe && ($n = Texte::nettoyer($d['numero_achats'])) !== null
+            && DB::table('achats.commandes')->where('fournisseur_id', $fournisseur->id)->where('numero_achats', $n)->where('statut', '<>', 'ANNULEE')->exists()) {
+            throw ErreurMetier::conflit("Le bon {$n} du service achats est déjà enregistré pour {$fournisseur->nom}.", 'BON_ACHATS_DEJA_ENREGISTRE');
+        }
 
-        return DB::transaction(function () use ($c, $d, $site, $fournisseur, $lignes) {
+        return DB::transaction(function () use ($c, $d, $site, $fournisseur, $lignes, $externe) {
             $commande = Commande::create([
                 'numero' => self::prochainNumero($site),
                 'site_id' => $site->id,
                 'fournisseur_id' => $fournisseur->id,
                 'objet' => Texte::nettoyer($d['objet']),
-                'date_commande' => Dates::aujourdhui()->toDateString(),
+                'date_commande' => ($externe ? ($d['date_commande'] ?? null) : null) ?? Dates::aujourdhui()->toDateString(),
                 'date_livraison_prevue' => $d['date_livraison_prevue']
                     ?? ($fournisseur->delai_jours ? Dates::aujourdhui()->addDays($fournisseur->delai_jours)->toDateString() : null),
                 'devise' => $d['devise'] ?? 'XAF',
                 'reference_fournisseur' => Texte::nettoyer($d['reference_fournisseur'] ?? null),
-                'statut' => 'SAISIE',
+                'statut' => $externe ? 'VALIDEE' : 'SAISIE',
                 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null),
                 'saisie_par' => $c->id(),
+                'externe' => $externe,
+                'numero_achats' => $externe ? Texte::nettoyer($d['numero_achats']) : null,
+                'validee_par' => $externe ? $c->id() : null,
+                'validee_le' => $externe ? now() : null,
             ])->refresh();
             self::ecrireLignes($commande, $lignes);
-            $this->journal->ecrire($c->id(), 'CREATION', 'commande', $commande->id,
-                apres: ['numero' => $commande->numero, 'fournisseur' => $fournisseur->code, 'nb_lignes' => count($lignes)]);
+            if ($externe) {
+                // Pas de « à valider » : le bon l'est déjà. La validation prévient les magasiniers du site (livraison attendue).
+                $this->journal->ecrire($c->id(), 'ENREGISTREMENT_ACHATS', 'commande', $commande->id,
+                    apres: ['numero' => $commande->numero, 'numero_achats' => $commande->numero_achats, 'fournisseur' => $fournisseur->code,
+                        'nb_lignes' => count($lignes)]);
+                $this->journal->ecrire($c->id(), 'VALIDATION', 'commande', $commande->id,
+                    apres: ['numero' => $commande->numero, 'montant' => self::montant($commande->id), 'externe' => true]);
+            } else {
+                $this->journal->ecrire($c->id(), 'CREATION', 'commande', $commande->id,
+                    apres: ['numero' => $commande->numero, 'fournisseur' => $fournisseur->code, 'nb_lignes' => count($lignes)]);
+            }
 
             return $commande;
         });
@@ -129,6 +158,10 @@ class Commandes
                 'q' => Quantites::controler($l['quantite'], $unite->decimales, $article->reference, $unite->code),
                 'prix' => number_format((float) ($l['prix_unitaire'] ?? 0), 2, '.', ''),
                 'commentaire' => Texte::nettoyer($l['commentaire'] ?? null),
+                // Saisie par conditionnement (« 10 CARTON de 12 ») : gardée pour l'impression du bon de commande
+                'conditionnement_id' => ($l['conditionnement_id'] ?? null) ?: null,
+                'nombre' => ($l['conditionnement_id'] ?? null) ? ($l['nombre'] ?? null) : null,
+                'par_conditionnement' => ($l['conditionnement_id'] ?? null) ? ($l['quantite_par_conditionnement'] ?? null) : null,
             ];
         }
 
@@ -140,7 +173,9 @@ class Commandes
         $n = 0;
         foreach ($lignes as $articleId => $l) {
             LigneCommande::create(['commande_id' => $commande->id, 'ligne' => ++$n, 'article_id' => $articleId,
-                'quantite' => Quantites::versBase($l['q']), 'prix_unitaire' => $l['prix'], 'commentaire' => $l['commentaire']]);
+                'quantite' => Quantites::versBase($l['q']), 'prix_unitaire' => $l['prix'], 'commentaire' => $l['commentaire'],
+                'conditionnement_id' => $l['conditionnement_id'] ?? null, 'nombre_conditionnements' => $l['nombre'] ?? null,
+                'quantite_par_conditionnement' => $l['par_conditionnement'] ?? null]);
         }
     }
 
@@ -191,6 +226,7 @@ class Commandes
             $lignes = LigneCommande::where('commande_id', $commande->id)->get()->keyBy('id');
             $recues = self::quantitesRecues($commande->id);
             $aRecevoir = [];
+            $prixRecus = [];
             $entree = [];
             foreach ($d['lignes'] as $s) {
                 $l = $lignes->get(strtolower($s['ligne_id']))
@@ -207,6 +243,7 @@ class Commandes
                         .'fournisseur, ou se saisit en bon d\'entrée séparé.', ['reste' => $reste / 1000]);
                 }
                 $aRecevoir[$l->id] = $q;
+                $prixRecus[$l->article_id] = (float) $l->prix_unitaire;
                 // Le prix du bon de commande fixe le coût d'entrée (CUMP), s'il est en francs CFA.
                 $entree[] = ['article_id' => $l->article_id, 'quantite' => Quantites::versBase($q),
                     'prix_unitaire' => $commande->devise === 'XAF' && (float) $l->prix_unitaire > 0 ? (float) $l->prix_unitaire : null,
@@ -219,6 +256,7 @@ class Commandes
                 'nature' => 'RECEPTION_FOURNISSEUR',
                 'date_piece' => $d['date_reception'] ?? null,
                 'fournisseur' => $fournisseur->nom,
+                'fournisseur_id' => $fournisseur->id,
                 'numero_bl' => Texte::nettoyer($d['numero_bl']),
                 'reference_externe' => $commande->numero,
                 'projet' => $commande->objet,
@@ -229,6 +267,10 @@ class Commandes
             foreach ($aRecevoir as $ligneId => $q) {
                 DB::table('achats.receptions')->insert(['id' => (string) Str::uuid(), 'ligne_id' => $ligneId,
                     'piece_id' => $piece->id, 'quantite' => Quantites::versBase($q)]);
+            }
+            // Liens article ↔ fournisseur : dernier prix payé et dernière livraison (le lien est créé s'il manquait)
+            foreach ($prixRecus as $articleId => $prix) {
+                ArticlesFournisseurs::lier($articleId, $fournisseur->id, $prix > 0 ? $prix : null, $commande->devise, \Illuminate\Support\Carbon::parse($piece->date_piece)->toDateString());
             }
             $this->journal->ecrire($c->id(), 'RECEPTION', 'commande', $commande->id,
                 apres: ['numero' => $commande->numero, 'bon_entree' => $piece->numero, 'numero_bl' => $piece->numero_bl]);
@@ -347,7 +389,7 @@ class Commandes
         if (($r = trim($f['recherche'] ?? '')) !== '') {
             $motif = '%'.addcslashes($r, '%_\\').'%';
             $q->where(fn ($w) => $w->where('c.numero', 'ilike', $motif)->orWhere('c.objet', 'ilike', $motif)
-                ->orWhere('c.reference_fournisseur', 'ilike', $motif)->orWhere('f.nom', 'ilike', $motif));
+                ->orWhere('c.reference_fournisseur', 'ilike', $motif)->orWhere('c.numero_achats', 'ilike', $motif)->orWhere('f.nom', 'ilike', $motif));
         }
 
         return $q->orderByDesc('c.date_commande')->orderByDesc('c.numero');
@@ -366,11 +408,12 @@ class Commandes
             'fournisseur_id' => $c->fournisseur_id, 'fournisseur' => $c->fournisseur, 'fournisseur_code' => $c->fournisseur_code,
             'objet' => $c->objet, 'date_commande' => substr($c->date_commande, 0, 10), 'date_livraison_prevue' => $prevue,
             'devise' => $c->devise, 'montant' => round((float) $c->montant, 2), 'reference_fournisseur' => $c->reference_fournisseur,
+            'externe' => (bool) ($c->externe ?? false), 'numero_achats' => $c->numero_achats ?? null,
             'statut' => $c->statut, 'libelle_statut' => Commande::STATUTS[$c->statut],
             'avancement' => $avancement, 'libelle_avancement' => $avancement ? Commande::AVANCEMENTS[$avancement] : null,
             'en_retard' => $c->statut === 'VALIDEE' && $avancement !== 'RECUE' && $prevue !== null
                 && $prevue < Dates::aujourdhui()->toDateString(),
-            'nb_lignes' => (int) $c->nb_lignes, 'saisie_par' => $c->saisie_par_nom,
+            'nb_lignes' => (int) $c->nb_lignes, 'saisie_par' => $c->saisie_par_nom, 'saisie_par_id' => $c->saisie_par,
         ];
     }
 
@@ -384,9 +427,11 @@ class Commandes
         $lignes = DB::table('achats.lignes as l')
             ->join('catalogue.articles as a', 'a.id', '=', 'l.article_id')
             ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
+            ->leftJoin('catalogue.conditionnements as k', 'k.id', '=', 'l.conditionnement_id')
             ->where('l.commande_id', $cmd->id)->orderBy('l.ligne')
             ->get(['l.id', 'l.ligne', 'l.article_id', 'a.reference', 'a.designation', 'a.mode_suivi', 'a.perissable', 'u.code as unite',
-                   'l.quantite', 'l.prix_unitaire', 'l.commentaire'])
+                   'l.quantite', 'l.prix_unitaire', 'l.commentaire', 'l.conditionnement_id', 'k.code as conditionnement',
+                   'l.nombre_conditionnements', 'l.quantite_par_conditionnement'])
             ->map(function ($l) use ($recues) {
                 $commandee = Quantites::milliemes($l->quantite);
                 $recue = $recues[$l->id] ?? 0;
@@ -399,6 +444,9 @@ class Commandes
                     'montant' => round($commandee / 1000 * (float) $l->prix_unitaire, 2),
                     'quantite_recue' => $recue / 1000,
                     'reste_a_recevoir' => max(0, $commandee - $recue) / 1000,
+                    'nombre_conditionnements' => $l->nombre_conditionnements === null ? null : Quantites::nombre($l->nombre_conditionnements),
+                    'quantite_par_conditionnement' => $l->quantite_par_conditionnement === null ? null
+                        : Quantites::nombre($l->quantite_par_conditionnement),
                 ];
             })->all();
         $receptions = DB::table('achats.receptions as r')

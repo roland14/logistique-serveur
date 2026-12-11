@@ -73,7 +73,7 @@ Route::middleware('connecte')->prefix('stock')->group(function () {
 
     // ------------------------------------------------------------ inventaires (droits vérifiés par site dans le service :
     // un compteur peut ne pas avoir « stock.consulter »)
-    Route::get('inventaires', [InventairesController::class, 'index'])->middleware('permission:stock.consulter');
+    Route::get('inventaires', [InventairesController::class, 'index']);   // qui consulte le stock ou compte (service)
     Route::get('inventaires/{inventaire}', [InventairesController::class, 'show']);
     Route::post('inventaires', [InventairesController::class, 'store'])->middleware('permission:stock.inventaire.gerer');
     Route::post('inventaires/{inventaire}/comptage', [InventairesController::class, 'compter'])

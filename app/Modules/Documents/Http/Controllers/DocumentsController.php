@@ -70,6 +70,19 @@ class DocumentsController
             (int) ($d['decalage'] ?? 0), $request->boolean('cadre')), $request);
     }
 
+    /** ?conditionnement_ids[]=…&copies=1&decalage=0&cadre=0 */
+    public function etiquettesConditionnements(Request $request): Response
+    {
+        $d = $request->validate([
+            'conditionnement_ids' => ['required', 'array', 'min:1', 'max:300'],
+            'conditionnement_ids.*' => ['uuid'],
+            ...self::reglesPlanche(),
+        ]);
+
+        return self::pdf($this->etiquettes->conditionnements(Connecte::depuis($request), $d['conditionnement_ids'],
+            (int) ($d['copies'] ?? 1), (int) ($d['decalage'] ?? 0), $request->boolean('cadre')), $request);
+    }
+
     /** ?site_id=…&emplacement_ids[]=… (sans liste : tous les emplacements actifs du site) */
     public function etiquettesEmplacements(Request $request): Response
     {

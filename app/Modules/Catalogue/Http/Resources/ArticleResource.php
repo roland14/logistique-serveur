@@ -27,6 +27,10 @@ class ArticleResource extends JsonResource
             'designation' => $this->designation,
             'unite' => ['id' => $this->unite->id, 'code' => $this->unite->code, 'decimales' => $this->unite->decimales],
             'famille' => $this->famille ? ['id' => $this->famille->id, 'code' => $this->famille->code, 'nom' => $this->famille->nom] : null,
+            // Fournisseur habituel (relation chargée par les listes et la fiche ; sinon seulement son identifiant)
+            'fournisseur' => $this->relationLoaded('fournisseur')
+                ? ($this->fournisseur ? ['id' => $this->fournisseur->id, 'code' => $this->fournisseur->code, 'nom' => $this->fournisseur->nom] : null)
+                : ($this->fournisseur_id ? ['id' => $this->fournisseur_id] : null),
             'type_article' => $this->type_article,
             'mode_suivi' => $this->mode_suivi,
             'actif' => $this->actif,

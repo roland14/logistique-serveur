@@ -12,7 +12,7 @@ class FournisseurRequest extends FormRequest
         $creation = $this->isMethod('post');
 
         return [
-            'code' => $creation ? ['required', 'string', 'max:20'] : ['prohibited'],
+            'code' => $creation ? ['nullable', 'string', 'max:20'] : ['prohibited'],          // vide : proposé (Huawei Technologies -> HT01)
             'nom' => [$creation ? 'required' : 'sometimes', 'string', 'min:2', 'max:150'],
             'nif' => ['sometimes', 'nullable', 'string', 'max:40'],
             'telephone' => ['sometimes', 'nullable', 'string', 'max:40'],

@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Transport\Http\Controllers\ExpeditionsController;
+use App\Modules\Transport\Http\Controllers\NivellementsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -11,6 +12,10 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::pattern('expedition', '[0-9a-fA-F-]{36}');
+
+// Nivellement : transfert de stock entre magasins et son transport, créés ensemble
+Route::post('transport/nivellements', [NivellementsController::class, 'store'])
+    ->middleware(['connecte', 'permission:stock.transfert.expedier', 'permission:transport.gerer']);
 
 Route::middleware('connecte')->prefix('transport/expeditions')->group(function () {
     Route::middleware('permission:transport.consulter')->group(function () {

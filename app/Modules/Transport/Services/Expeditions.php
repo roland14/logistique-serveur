@@ -232,6 +232,12 @@ class Expeditions
                 $q->where("e.{$champ}", $v);
             }
         }
+        // Nivellement = entre magasins (destination : un site) ; livraison = chantier, client, autre
+        match ($f['type'] ?? null) {
+            'nivellement' => $q->where('e.type_destination', 'SITE'),
+            'livraison' => $q->where('e.type_destination', '<>', 'SITE'),
+            default => null,
+        };
         if ($f['en_retard'] ?? false) {
             $q->whereIn('e.statut', ['PREPAREE', 'EN_ROUTE', 'ECHEC'])->where('e.date_prevue', '<', Dates::aujourdhui()->toDateString());
         }
@@ -270,11 +276,13 @@ class Expeditions
             throw ErreurMetier::introuvable('Expédition introuvable.');
         }
         $bons = DB::table('transport.expedition_pieces as ep')->join('stock.pieces as p', 'p.id', '=', 'ep.piece_id')
+            ->leftJoin('stock.transferts as t', 't.piece_expedition_id', '=', 'p.id')
             ->where('ep.expedition_id', $e->id)->orderBy('p.numero')
-            ->get(['p.id', 'p.numero', 'p.type_piece', 'p.statut', 'p.beneficiaire',
+            ->get(['p.id', 'p.numero', 'p.type_piece', 'p.statut', 'p.beneficiaire', 't.id as transfert_id', 't.statut as statut_transfert',
                 DB::raw('(select count(*) from stock.mouvements mv where mv.piece_id = p.id) as nb_lignes')])
             ->map(fn ($p) => ['piece_id' => $p->id, 'numero' => $p->numero, 'type_piece' => $p->type_piece, 'statut' => $p->statut,
-                'beneficiaire' => $p->beneficiaire, 'nb_lignes' => (int) $p->nb_lignes])->all();
+                'beneficiaire' => $p->beneficiaire, 'nb_lignes' => (int) $p->nb_lignes,
+                'transfert_id' => $p->transfert_id, 'statut_transfert' => $p->statut_transfert])->all();
 
         return [...self::resume($e), 'commentaire' => $e->commentaire, 'bons' => $bons,
             'historique' => Consultation::historique('expedition', $e->id)];

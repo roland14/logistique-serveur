@@ -2,6 +2,7 @@
 
 namespace App\Modules\Stock\Services;
 
+use App\Modules\Socle\Securite\Droits;
 use App\Commun\Dates;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
@@ -344,7 +345,12 @@ class Inventaires
     public function lister(Connecte $c, array $f): Builder
     {
         $q = self::requete();
-        $c->droits()->filtrerSites($q, 'stock.consulter', 'i.site_id');
+        // Ceux qui consultent le stock, et les compteurs (qui n'ont parfois que ce droit) : leurs sites réunis
+        $consulter = $c->droits()->sites('stock.consulter');
+        $compter = $c->droits()->sites('stock.inventaire.compter');
+        if ($consulter !== Droits::TOUS && $compter !== Droits::TOUS) {
+            $q->whereIn('i.site_id', array_values(array_unique([...(array) $consulter, ...(array) $compter])));
+        }
         if ($v = $f['site_id'] ?? null) {
             $q->where('i.site_id', $v);
         }
@@ -393,7 +399,7 @@ class Inventaires
         foreach ($lignes as $l) {
             $comptees = $l->series_comptees ? json_decode($l->series_comptees, true) : [];
             $base = [
-                'id' => $l->id, 'emplacement' => $l->emplacement, 'article_id' => $l->article_id, 'reference' => $l->reference,
+                'id' => $l->id, 'emplacement_id' => $l->emplacement_id, 'emplacement' => $l->emplacement, 'article_id' => $l->article_id, 'reference' => $l->reference,
                 'designation' => $l->designation, 'unite' => $l->unite, 'mode_suivi' => $l->mode_suivi, 'lot' => $l->lot,
                 'quantite_comptee' => $l->quantite_comptee === null ? null : Quantites::nombre($l->quantite_comptee),
                 'series_comptees' => $comptees, 'compte_par' => $l->compteur, 'ajoutee_au_comptage' => (bool) $l->ajoutee_au_comptage,
@@ -430,6 +436,11 @@ class Inventaires
             'voit_ecarts' => $voitEcarts,
             'nb_ecarts' => $voitEcarts ? $nbEcarts : null,
             'lignes' => $sorties,
+            // Emplacements où l'on peut compter (pour une ligne trouvée en plus), dans le périmètre de l'inventaire
+            'emplacements' => DB::table('stock.emplacements')->where('site_id', $i->site_id)->where('actif', true)
+                ->when($i->emplacement_ids, fn ($q) => $q->whereIn('id', json_decode($i->emplacement_ids, true) ?: []))
+                ->orderBy('ordre_prelevement')->orderBy('code')->get(['id', 'code', 'libelle'])->map(fn ($e) => (array) $e)->all(),
+            'site_code' => DB::table('socle.sites')->where('id', $i->site_id)->value('code'),
             'historique' => Consultation::historique('inventaire', $i->id),
         ];
     }

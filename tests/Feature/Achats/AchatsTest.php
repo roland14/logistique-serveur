@@ -31,10 +31,10 @@ class AchatsTest extends TestCase
     {
         parent::setUp();
         $this->preparerStock();
-        $this->redacteur = $this->connecterAvec(['achats.consulter', 'achats.commandes.saisir', 'stock.consulter'], [$this->site]);
+        $this->redacteur = $this->connecterAvec(['achats.consulter', 'achats.commandes.saisir', 'stock.consulter', 'achats.prix.voir'], [$this->site]);
         $this->valideur = $this->connecterAvec(['achats.consulter', 'achats.commandes.saisir', 'achats.commandes.valider',
-            'achats.commandes.gerer', 'achats.fournisseurs.gerer', 'stock.consulter', 'stock.annuler'], [$this->site]);
-        $this->receptionnaire = $this->connecterAvec([...self::TOUS_DROITS_STOCK, 'achats.consulter'], [$this->site]);
+            'achats.commandes.gerer', 'achats.fournisseurs.gerer', 'stock.consulter', 'stock.annuler', 'achats.prix.voir'], [$this->site]);
+        $this->receptionnaire = $this->connecterAvec([...self::TOUS_DROITS_STOCK, 'achats.consulter', 'achats.prix.voir'], [$this->site]);
         $this->fournisseur = $this->postJson('/v1/achats/fournisseurs', ['code' => $this->code('esf'), 'nom' => 'Huawei Technologies Congo',
             'delai_jours' => 30], $this->valideur)->assertCreated()->json();
     }
@@ -182,7 +182,7 @@ class AchatsTest extends TestCase
         $this->commander([['article_id' => $a->id, 'quantite' => 1]])->assertStatus(400)->assertJsonPath('erreur.code', 'FOURNISSEUR_INACTIF');
 
         // Hors périmètre : invisible ; lignes d'un bon validé : intouchables
-        $ailleurs = $this->connecterAvec(['achats.consulter', 'achats.commandes.valider'], [$this->creerSite()]);
+        $ailleurs = $this->connecterAvec(['achats.consulter', 'achats.commandes.valider', 'achats.prix.voir'], [$this->creerSite()]);
         $this->getJson("/v1/achats/commandes/{$bc['id']}", $ailleurs)->assertNotFound();
         try {
             DB::transaction(fn () => DB::table('achats.lignes')->where('commande_id', $bc['id'])->update(['quantite' => 99]));

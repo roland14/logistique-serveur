@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["dub1"],
+  "services": {
+    "app": {
+      "entrypoint": "Dockerfile.vercel",
+      "runtime": "container"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "service": "app" } }
+  ],
+  "crons": [
+    { "path": "/v1/systeme/taches/alertes", "schedule": "30 5 * * *" },
+    { "path": "/v1/systeme/taches/purger", "schedule": "0 2 * * 0" }
+  ]
+}

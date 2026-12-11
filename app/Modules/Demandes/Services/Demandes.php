@@ -293,7 +293,9 @@ class Demandes
             ->join('socle.sites as si', 'si.id', '=', 'd.site_id')
             ->join('socle.directions as di', 'di.id', '=', 'd.direction_id')
             ->join('socle.utilisateurs as u', 'u.id', '=', 'd.saisie_par')
+            ->leftJoin('socle.localites as lo', 'lo.id', '=', 'd.localite_id')
             ->select('d.*', 'si.code as site', 'di.code as direction_code', 'di.nom as direction', 'u.nom_complet as saisie_par_nom',
+                'lo.nom as localite',
                 DB::raw('(select count(*) from demandes.lignes l where l.demande_id = d.id) as nb_lignes'),
                 DB::raw("{$approuve} as total_approuve"), DB::raw("{$servi} as total_servi"));
     }
@@ -302,7 +304,16 @@ class Demandes
     public function lister(Connecte $c, array $f): Builder
     {
         $q = self::requete();
-        $c->droits()->filtrerSites($q, 'demandes.consulter', 'd.site_id');
+        $droits = $c->droits();
+        if (! $droits->a('demandes.consulter') && ! $droits->a('demandes.saisir')) {
+            throw ErreurMetier::interdit('Vous n\'avez pas accès aux demandes de matériel.', 'PERMISSION_REFUSEE');
+        }
+        // Ses propres demandes toujours ; celles des autres seulement sur les sites où l'on peut consulter.
+        $q->where(fn ($w) => $w->where('d.saisie_par', $c->id())
+            ->orWhere(fn ($x) => $droits->filtrerSites($x->whereRaw('true'), 'demandes.consulter', 'd.site_id')));
+        if ($f['miennes'] ?? false) {
+            $q->where('d.saisie_par', $c->id());
+        }
         foreach (['site_id', 'direction_id', 'statut', 'priorite'] as $champ) {
             if ($v = $f[$champ] ?? null) {
                 $q->where("d.{$champ}", $v);
@@ -334,19 +345,20 @@ class Demandes
         return [
             'id' => $d->id, 'numero' => $d->numero, 'site_id' => $d->site_id, 'site' => $d->site,
             'direction_id' => $d->direction_id, 'direction' => $d->direction, 'direction_code' => $d->direction_code,
-            'demandeur' => $d->demandeur, 'service' => $d->service, 'objet' => $d->objet, 'priorite' => $d->priorite,
+            'demandeur' => $d->demandeur, 'service' => $d->service,
+            'demandeur_id' => $d->demandeur_id ?? null, 'departement_id' => $d->departement_id ?? null, 'localite' => $d->localite ?? null, 'objet' => $d->objet, 'priorite' => $d->priorite,
             'date_demande' => substr($d->date_demande, 0, 10),
             'date_souhaitee' => $d->date_souhaitee ? substr($d->date_souhaitee, 0, 10) : null,
             'canal' => $d->canal, 'statut' => $d->statut, 'libelle_statut' => Demande::STATUTS[$d->statut],
             'avancement' => $avancement, 'libelle_avancement' => $avancement ? Demande::AVANCEMENTS[$avancement] : null,
-            'nb_lignes' => (int) $d->nb_lignes, 'saisie_par' => $d->saisie_par_nom,
+            'nb_lignes' => (int) $d->nb_lignes, 'saisie_par' => $d->saisie_par_nom, 'saisie_par_id' => $d->saisie_par,
         ];
     }
 
     public function detail(Connecte $c, string $id): array
     {
         $d = self::requete()->where('d.id', $id)->first();
-        if ($d === null || ! $c->droits()->aSurSite('demandes.consulter', $d->site_id)) {
+        if ($d === null || ($d->saisie_par !== $c->id() && ! $c->droits()->aSurSite('demandes.consulter', $d->site_id))) {
             throw ErreurMetier::introuvable('Demande introuvable.');
         }
         $servies = self::quantitesServies($d->id);

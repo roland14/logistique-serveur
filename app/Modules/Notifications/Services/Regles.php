@@ -29,6 +29,10 @@ class Regles
             'expedition.ECHEC' => 'expeditionEchouee',
             'inventaire.OUVERTURE' => 'inventaireOuvert',
             'piece.ANNULATION' => 'bonAnnule',
+            'sinistre.DECLARATION' => 'sinistreDeclare',
+            'reservation.DEMANDE' => 'reservationDemandee',
+            'reservation.CONFIRMATION' => 'reservationConfirmee',
+            'reservation.REFUS' => 'reservationRefusee',
             'demande_achat.CREATION' => 'demandeAchatSoumise',
             'demande_achat.APPROBATION' => 'demandeAchatApprouvee',
             'demande_achat.REJET' => 'demandeAchatRejetee',
@@ -137,6 +141,54 @@ class Regles
         Notifier::envoyer([$d->saisie_par], ['type' => 'DA_COMMANDEE',
             'titre' => "Demande d'achat {$d->numero} commandée : bon de commande ".($apres['commande'] ?? ''),
             'message' => $d->objet, 'entite' => 'commande', 'entite_id' => $d->commande_id, 'site_id' => $d->site_id], $auteur);
+    }
+
+    // ------------------------------------------------------------------ parc
+
+    private function sinistreDeclare(string $id, ?string $auteur): void
+    {
+        $s = DB::table('parc.sinistres as s')->join('parc.vehicules as v', 'v.id', '=', 's.vehicule_id')->where('s.id', $id)
+            ->first(['s.*', 'v.immatriculation']);
+        $n = ['type' => 'SINISTRE', 'niveau' => $s->blesses ? 'URGENT' : 'ALERTE',
+            'titre' => "Sinistre {$s->numero} : {$s->immatriculation}".($s->blesses ? ' (blessés)' : ''),
+            'message' => "{$s->lieu} — {$s->description}. À déclarer à l'assurance sous 5 jours ouvrés.",
+            'entite' => 'sinistre', 'entite_id' => $id, 'site_id' => $s->site_id];
+        Notifier::envoyer([...Destinataires::avecPermission('parc.sinistres.gerer', $s->site_id),
+            ...Destinataires::avecPermission('parc.vehicules.gerer', $s->site_id)], $n, $auteur);
+    }
+
+    private function reservationDemandee(string $id, ?string $auteur): void
+    {
+        $r = DB::table('parc.reservations as r')->join('socle.utilisateurs as u', 'u.id', '=', 'r.demandeur_id')->where('r.id', $id)
+            ->first(['r.*', 'u.nom_complet as demandeur']);
+        Notifier::envoyer(Destinataires::avecPermission('parc.reservations.gerer', $r->site_id), [
+            'type' => 'RESERVATION_A_TRAITER', 'titre' => "Véhicule demandé par {$r->demandeur} : {$r->destination}",
+            'message' => 'Du '.self::heure($r->debut).' au '.self::heure($r->fin).". {$r->motif}",
+            'entite' => 'reservation', 'entite_id' => $id, 'site_id' => $r->site_id], $auteur);
+    }
+
+    private function reservationConfirmee(string $id, ?string $auteur): void
+    {
+        $r = DB::table('parc.reservations as r')->join('parc.vehicules as v', 'v.id', '=', 'r.vehicule_id')
+            ->leftJoin('parc.chauffeurs as ch', 'ch.id', '=', 'r.chauffeur_id')->where('r.id', $id)
+            ->first(['r.*', 'v.immatriculation', 'v.marque', 'ch.nom as chauffeur']);
+        Notifier::envoyer([$r->demandeur_id], ['type' => 'RESERVATION_CONFIRMEE',
+            'titre' => "Véhicule confirmé : {$r->marque} {$r->immatriculation} le ".self::heure($r->debut),
+            'message' => $r->chauffeur ? "Chauffeur : {$r->chauffeur}." : null,
+            'entite' => 'reservation', 'entite_id' => $id, 'site_id' => $r->site_id], $auteur);
+    }
+
+    private function reservationRefusee(string $id, ?string $auteur): void
+    {
+        $r = DB::table('parc.reservations')->where('id', $id)->first();
+        Notifier::envoyer([$r->demandeur_id], ['type' => 'RESERVATION_REFUSEE', 'niveau' => 'ALERTE',
+            'titre' => "Demande de véhicule refusée ({$r->destination}, ".self::heure($r->debut).')', 'message' => $r->motif_refus,
+            'entite' => 'reservation', 'entite_id' => $id, 'site_id' => $r->site_id], $auteur);
+    }
+
+    private static function heure(string $horodatage): string
+    {
+        return \Illuminate\Support\Carbon::parse($horodatage)->setTimezone('Africa/Brazzaville')->format('d/m/Y H:i');
     }
 
     // ------------------------------------------------------------------ transferts entre sites

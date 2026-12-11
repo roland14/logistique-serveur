@@ -11,8 +11,11 @@ class DemandeRequest extends FormRequest
     {
         return [
             'site_id' => ['required', 'uuid'],
-            'direction_id' => ['required', 'uuid'],
-            'demandeur' => ['required', 'string', 'min:2', 'max:150'],
+            // Un demandeur de la liste (direction, département et localité repris de sa fiche), ou un nom libre
+            'demandeur_id' => ['sometimes', 'nullable', 'uuid'],
+            'departement_id' => ['sometimes', 'nullable', 'uuid'],
+            'direction_id' => ['required_without:demandeur_id', 'nullable', 'uuid'],
+            'demandeur' => ['required_without:demandeur_id', 'nullable', 'string', 'min:2', 'max:150'],
             'service' => ['sometimes', 'nullable', 'string', 'max:150'],
             'objet' => ['required', 'string', 'min:3', 'max:250'],
             'priorite' => ['sometimes', 'in:NORMALE,URGENTE'],

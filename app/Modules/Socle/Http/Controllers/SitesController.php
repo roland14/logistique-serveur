@@ -11,6 +11,8 @@ use App\Modules\Socle\Securite\Droits;
 use App\Modules\Socle\Services\Referentiels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Modules\Referentiels\Services\Codes;
 
 /** /v1/sites : chacun voit les sites de son périmètre ; qui gère les sites les voit tous. */
 class SitesController
@@ -50,15 +52,45 @@ class SitesController
 
     public function store(SiteRequest $request): JsonResponse
     {
-        $s = $this->referentiels->creerSite(Connecte::depuis($request), $request->validated());
+        $d = $request->validated();
+        $s = DB::transaction(function () use ($request, $d) {
+            if (trim((string) ($d['code'] ?? '')) === '') {
+                $d['code'] = Codes::proposer('site', $d['nom']);
+            }
+            $d = self::avecLocalite($d);
+            $s = $this->referentiels->creerSite(Connecte::depuis($request), $d);
+            if (array_key_exists('localite_id', $d)) {
+                $s->forceFill(['localite_id' => $d['localite_id']])->save();
+            }
 
-        return response()->json((new SiteResource($s))->resolve(), 201);
+            return $s;
+        });
+
+        return response()->json((new SiteResource($s->refresh()))->resolve(), 201);
     }
 
     public function update(SiteRequest $request, Site $site): JsonResponse
     {
-        $s = $this->referentiels->modifierSite(Connecte::depuis($request), $site, $request->validated());
+        $d = self::avecLocalite($request->validated());
+        $s = DB::transaction(function () use ($request, $site, $d) {
+            $s = $this->referentiels->modifierSite(Connecte::depuis($request), $site, $d);
+            if (array_key_exists('localite_id', $d)) {
+                $s->forceFill(['localite_id' => $d['localite_id']])->save();
+            }
 
-        return response()->json((new SiteResource($s))->resolve());
+            return $s;
+        });
+
+        return response()->json((new SiteResource($s->refresh()))->resolve());
+    }
+
+    /** La colonne texte « localite » reprend le nom de la localité choisie (anciens écrans, documents). */
+    private static function avecLocalite(array $d): array
+    {
+        if (array_key_exists('localite_id', $d)) {
+            $d['localite'] = $d['localite_id'] ? DB::table('socle.localites')->where('id', $d['localite_id'])->value('nom') : null;
+        }
+
+        return $d;
     }
 }

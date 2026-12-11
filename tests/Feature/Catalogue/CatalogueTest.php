@@ -7,6 +7,7 @@ use App\Modules\Catalogue\Services\Utilisation;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\OutilsSocle;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Module Catalogue : unités, familles, articles, codes alternatifs, recherche. */
@@ -20,6 +21,8 @@ class CatalogueTest extends TestCase
 
     private string $unite;   // identifiant de l'unité U
 
+    private string $sousFamille;   // chaque article est rangé dans une sous-famille
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,6 +31,9 @@ class CatalogueTest extends TestCase
         $this->donnerRole($u, $this->creerRole(['catalogue.articles.gerer', 'catalogue.referentiels.gerer']), '*');
         $this->g = $this->entetes($this->jeton($u->identifiant));
         $this->unite = Unite::where('code', 'U')->value('id');
+        $fam = $this->postJson(self::URL.'/familles', ['nom' => 'Famille essai '.$this->code('F')], $this->g)->assertCreated()->json();
+        $this->sousFamille = $this->postJson(self::URL.'/familles', ['nom' => 'Sous-famille essai', 'parent_id' => $fam['id']], $this->g)
+            ->assertCreated()->json('id');
     }
 
     protected function tearDown(): void
@@ -36,10 +42,16 @@ class CatalogueTest extends TestCase
         parent::tearDown();
     }
 
+    /** Fournisseur d'essai : un article et un pneu doivent maintenant en avoir un. */
+    private function fournisseurEssai(): string
+    {
+        return DB::table('achats.fournisseurs')->insertGetId(['code' => $this->code('FE'), 'nom' => 'Fournisseur essai'], 'id');
+    }
+
     private function article(array $champs = []): array
     {
         return $this->postJson(self::URL.'/articles', ['reference' => $this->code('ESSA'), 'designation' => "Article d'essai",
-            'unite_id' => $this->unite, ...$champs], $this->g)->assertCreated()->json();
+            'unite_id' => $this->unite, 'famille_id' => $this->sousFamille, 'fournisseur_id' => $this->fournisseurEssai(), ...$champs], $this->g)->assertCreated()->json();
     }
 
     public function test_unites_livrees_et_creation(): void
@@ -89,7 +101,7 @@ class CatalogueTest extends TestCase
         $ancien = $a['codes'][0]['code'];
         foreach ([['reference' => $a['reference']], ['reference' => $ancien], ['codes' => [['code' => $a['reference']]]]] as $corps) {
             $this->postJson(self::URL.'/articles', ['reference' => $this->code('ESSA'), 'designation' => 'Autre', 'unite_id' => $this->unite,
-                ...$corps], $this->g)
+                'famille_id' => $this->sousFamille, 'fournisseur_id' => $this->fournisseurEssai(), ...$corps], $this->g)
                 ->assertStatus(409)->assertJsonPath('erreur.code', 'CODE_DEJA_UTILISE')->assertJsonPath('erreur.details.article', $a['reference']);
         }
     }
@@ -109,8 +121,10 @@ class CatalogueTest extends TestCase
     {
         $fam = $this->postJson(self::URL.'/familles', ['code' => $this->code('ESF'), 'nom' => 'Énergie'], $this->g)->json();
         $sous = $this->postJson(self::URL.'/familles', ['code' => $this->code('ESF'), 'nom' => 'Batteries', 'parent_id' => $fam['id']], $this->g)->json();
-        $a1 = $this->article(['famille_id' => $fam['id']]);
+        $a1 = $this->article(['famille_id' => $fam['id']]);              // famille seule : rangé dans sa sous-famille GÉNÉRAL
         $a2 = $this->article(['famille_id' => $sous['id']]);
+        $this->assertNotSame($fam['id'], $a1['famille']['id']);
+        $this->assertSame('GÉNÉRAL', $a1['famille']['nom']);
         $ids = array_column($this->getJson(self::URL."/articles?famille_id={$fam['id']}", $this->g)->json('elements'), 'id');
         $this->assertEqualsCanonicalizing([$a1['id'], $a2['id']], $ids);
     }
@@ -129,7 +143,7 @@ class CatalogueTest extends TestCase
     public function test_un_article_perissable_est_suivi_par_lot(): void
     {
         $this->postJson(self::URL.'/articles', ['reference' => $this->code('ESP'), 'designation' => 'Colle', 'unite_id' => $this->unite,
-            'perissable' => true], $this->g)->assertStatus(400)->assertJsonPath('erreur.code', 'PERISSABLE_SANS_LOT');
+            'famille_id' => $this->sousFamille, 'fournisseur_id' => $this->fournisseurEssai(), 'perissable' => true], $this->g)->assertStatus(400)->assertJsonPath('erreur.code', 'PERISSABLE_SANS_LOT');
         $this->assertSame('LOT', $this->article(['perissable' => true, 'mode_suivi' => 'LOT'])['mode_suivi']);
     }
 

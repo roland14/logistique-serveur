@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * /v1/imports/{type} : familles, articles, fournisseurs, vehicules, stock_initial.
+ * /v1/imports/{type} : familles, articles, conditionnements, fournisseurs, vehicules, stock_initial.
  *  - GET  /v1/imports/{type}/modele : modèle CSV à remplir (s'ouvre dans Excel) ;
  *  - POST /v1/imports/{type} (fichier, appliquer=0|1) : simulation par défaut, enregistrement avec appliquer=1.
  * Les droits sont ceux de la saisie à l'écran (vérifiés par le service, ligne par ligne).
@@ -31,10 +31,11 @@ class ImportsController
         $request->validate([
             'fichier' => ['required', 'file', 'max:10240'],
             'appliquer' => ['nullable', 'boolean'],
+            'mettre_a_jour' => ['nullable', 'boolean'],
         ]);
         $fichier = $request->file('fichier');
 
         return response()->json($this->importateur->importer(Connecte::depuis($request), $type, $fichier->getRealPath(),
-            $fichier->getClientOriginalName(), $request->boolean('appliquer')));
+            $fichier->getClientOriginalName(), $request->boolean('appliquer'), $request->boolean('mettre_a_jour')));
     }
 }
