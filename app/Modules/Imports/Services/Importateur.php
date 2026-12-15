@@ -122,13 +122,23 @@ class Importateur
     /** Articles déjà présents : mis à jour avec les colonnes remplies (au lieu d'être ignorés). */
     private bool $mettreAJour = false;
 
+    /**
+     * Familles, unités, fournisseurs DÉJÀ EN BASE retrouvés pendant cet import : une seule requête par valeur au lieu d'une
+     * par ligne. Ce qui est créé pendant l'import n'y entre pas (une ligne en erreur annule sa création).
+     *
+     * @var array<string, string>
+     */
+    private array $connus = [];
+
     public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer, bool $mettreAJour = false): array
     {
         $this->mettreAJour = $mettreAJour;
+        // Chaque ligne fait plusieurs allers-retours avec la base (distante) : on laisse le temps de finir.
+        // Au-delà de 120 s, le relais Vercel coupe la connexion : l'outil de conversion découpe les gros fichiers.
+        @set_time_limit(300);
         if ($type === 'historique') {
             // Un journal d'une année (≈ 36 000 lignes) prend environ 150 Mo et quelques secondes
             @ini_set('memory_limit', '512M');
-            @set_time_limit(300);
         }
         [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal,
             $type === 'historique' ? Lecteur::MAX_LIGNES_HISTORIQUE : Lecteur::MAX_LIGNES);
@@ -342,12 +352,15 @@ class Importateur
             $rapport['avertissements'][] = ['ligne' => $numero, 'message' => 'Unité vide : « U » (unité) a été retenue.'];
             $valeur = 'U';
         }
+        if (isset($this->connus['u|'.$valeur])) {
+            return $this->connus['u|'.$valeur];
+        }
         $code = Texte::code($valeur);
         $code = self::UNITES_EQUIVALENTES[strtoupper(Texte::pourRecherche($code))] ?? $code;
         $id = Unite::where('code', $code)->value('id')
             ?? Unite::whereRaw('lower(nom) = ?', [mb_strtolower($valeur)])->value('id');
         if ($id !== null) {
-            return $id;
+            return $this->connus['u|'.$valeur] = $id;
         }
         if (! $c->droits()->a('catalogue.referentiels.gerer')) {
             throw new \InvalidArgumentException("Unité « {$valeur} » inconnue (créez-la dans Paramétrage → Unités).");
@@ -370,10 +383,13 @@ class Importateur
 
             return null;
         }
+        if (isset($this->connus['f|'.$valeur])) {
+            return $this->connus['f|'.$valeur];
+        }
         $id = Fournisseur::where('code', Texte::code($valeur))->value('id')
             ?? Fournisseur::whereRaw('lower(nom) = ?', [mb_strtolower($valeur)])->value('id');
         if ($id !== null) {
-            return $id;
+            return $this->connus['f|'.$valeur] = $id;
         }
         if (! $c->droits()->a('achats.fournisseurs.gerer')) {
             throw new \InvalidArgumentException("Fournisseur « {$valeur} » inconnu (créez-le dans Achats → Fournisseurs).");
@@ -409,12 +425,16 @@ class Importateur
      */
     private function famille(Connecte $c, string $valeur, ?string $parentId, int $numero, array &$rapport, bool $sousFamille = false): string
     {
+        $memo = 'fa|'.($sousFamille ? '1' : '0').'|'.$parentId.'|'.$valeur;
+        if (isset($this->connus[$memo])) {
+            return $this->connus[$memo];
+        }
         $normalise = Texte::pourRecherche($valeur);
         // Par code : une famille ne porte qu'un code ; dans la colonne « famille », il peut désigner une sous-famille
         $parCode = Famille::where('code', Texte::code($valeur))
             ->when($sousFamille && $parentId !== null, fn ($q) => $q->where('parent_id', $parentId))->value('id');
         if ($parCode !== null) {
-            return $parCode;
+            return $this->connus[$memo] = $parCode;
         }
         $q = Famille::query()->whereRaw("translate(lower(nom), 'àâäáéèêëîïíôöóùûüúç', 'aaaaeeeeiiiooouuuuc') = ?", [$normalise]);
         if ($sousFamille && $parentId !== null) {
@@ -424,7 +444,7 @@ class Importateur
         }
         $id = $q->orderBy('code')->value('id');
         if ($id !== null) {
-            return $id;
+            return $this->connus[$memo] = $id;
         }
         if (! $c->droits()->a('catalogue.referentiels.gerer')) {
             throw new \InvalidArgumentException(($sousFamille ? 'Sous-famille' : 'Famille')." « {$valeur} » inconnue (créez-la dans Paramétrage → Familles).");
@@ -541,14 +561,23 @@ class Importateur
     private function stockInitial(Connecte $c, array $donnees, array &$rapport): void
     {
         $parSite = [];
+        // Les articles du fichier en deux requêtes (référence, puis anciens codes) au lieu d'une ou deux par ligne
+        $codes = array_values(array_unique(array_map(fn ($l) => Texte::code($l['reference'] ?? ''), $donnees)));
+        $articles = [];
+        foreach (array_chunk($codes, 1000) as $paquet) {
+            foreach (DB::table('catalogue.codes_articles')->whereIn('code', $paquet)->pluck('article_id', 'code') as $code => $id) {
+                $articles[$code] = $id;
+            }
+            foreach (DB::table('catalogue.articles')->whereIn('reference', $paquet)->pluck('id', 'reference') as $code => $id) {
+                $articles[$code] = $id;
+            }
+        }
         foreach ($donnees as $numero => $l) {
             try {
                 self::obligatoire($l, 'site', 'reference', 'quantite');
                 $site = self::site($l['site']);
                 $code = Texte::code($l['reference']);
-                $article = Article::where('reference', $code)->first()
-                    ?? Article::whereKey(DB::table('catalogue.codes_articles')->where('code', $code)->value('article_id'))->first()
-                    ?? throw new \InvalidArgumentException("Article « {$l['reference']} » inconnu.");
+                $article = (object) ['id' => $articles[$code] ?? throw new \InvalidArgumentException("Article « {$l['reference']} » inconnu.")];
                 $emplacement = null;
                 if (Texte::code($l['emplacement'] ?? '') === 'GENERAL') {
                     $emplacement = Emplacements::general($site->id)->id;        // créé au besoin, comme à la saisie
