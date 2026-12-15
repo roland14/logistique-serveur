@@ -15,4 +15,5 @@ Route::pattern('type', 'familles|articles|conditionnements|fournisseurs|vehicule
 Route::middleware('connecte')->prefix('imports')->group(function () {
     Route::get('{type}/modele', [ImportsController::class, 'modele']);
     Route::post('{type}', [ImportsController::class, 'importer']);
+    Route::post('{type}/lignes', [ImportsController::class, 'importerLignes']);
 });

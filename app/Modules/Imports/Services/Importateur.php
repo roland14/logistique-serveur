@@ -130,18 +130,38 @@ class Importateur
      */
     private array $connus = [];
 
+    /** Lignes au plus renvoyées pour être corrigées à l'écran (au-delà : corriger le fichier). */
+    public const MAX_LIGNES_CORRIGEABLES = 2000;
+
     public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer, bool $mettreAJour = false): array
     {
-        $this->mettreAJour = $mettreAJour;
-        // Chaque ligne fait plusieurs allers-retours avec la base (distante) : on laisse le temps de finir.
-        // Au-delà de 120 s, le relais Vercel coupe la connexion : l'outil de conversion découpe les gros fichiers.
-        @set_time_limit(300);
         if ($type === 'historique') {
             // Un journal d'une année (≈ 36 000 lignes) prend environ 150 Mo et quelques secondes
             @ini_set('memory_limit', '512M');
         }
         [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal,
             $type === 'historique' ? Lecteur::MAX_LIGNES_HISTORIQUE : Lecteur::MAX_LIGNES);
+
+        return $this->importerLignes($c, $type, $entetes, $lignes, $nomOriginal, $appliquer, $mettreAJour);
+    }
+
+    /**
+     * Même traitement, sur des lignes déjà lues : celles d'un fichier, ou celles corrigées à l'écran après un contrôle
+     * (les numéros de ligne du fichier sont conservés, pour que les messages restent les mêmes).
+     *
+     * @param  list<string>  $entetes
+     * @param  array<int, array<string, string>>  $lignes  [numéro de ligne => [en-tête => valeur]]
+     */
+    public function importerLignes(Connecte $c, string $type, array $entetes, array $lignes, string $nomOriginal, bool $appliquer,
+        bool $mettreAJour = false): array
+    {
+        $this->mettreAJour = $mettreAJour;
+        // Chaque ligne fait plusieurs allers-retours avec la base (distante) : on laisse le temps de finir.
+        // Au-delà de 120 s, le relais Vercel coupe la connexion : l'outil de conversion découpe les gros fichiers.
+        @set_time_limit(300);
+        if ($lignes === []) {
+            throw ErreurMetier::regle('FICHIER_VIDE', 'Aucune ligne à importer.');
+        }
         $correspondance = self::correspondance($type, $entetes);
         $donnees = [];
         foreach ($lignes as $numero => $brute) {
@@ -178,6 +198,12 @@ class Importateur
         }
         if (! $rapport['applique']) {
             $rapport['bons'] = [];          // numéros provisoires : rien n'a été enregistré
+            // Le contenu revient avec le rapport pour être corrigé à l'écran (pas pour l'historique, trop volumineux)
+            if ($type !== 'historique' && count($lignes) <= self::MAX_LIGNES_CORRIGEABLES) {
+                $rapport['contenu'] = ['entetes' => array_values($entetes), 'lignes' => array_map(
+                    fn ($numero, $brute) => ['numero' => $numero, 'valeurs' => array_map(fn ($e) => (string) ($brute[$e] ?? ''), array_combine($entetes, $entetes))],
+                    array_keys($lignes), $lignes)];
+            }
         }
 
         return $rapport;
