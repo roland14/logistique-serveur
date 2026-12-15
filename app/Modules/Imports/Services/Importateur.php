@@ -162,6 +162,7 @@ class Importateur
                 'historique' => $this->historique->importer($c, $donnees, $rapport, $appliquer),
             };
             usort($rapport['erreurs'], fn ($a, $b) => $a['ligne'] <=> $b['ligne']);
+            $rapport['avertissements'] = self::regrouper($rapport['avertissements']);
             $rapport['applique'] = $appliquer && $rapport['erreurs'] === [];
             if ($rapport['applique']) {
                 $this->journal->ecrire($c->id(), 'IMPORT', 'import', null,
@@ -218,6 +219,52 @@ class Importateur
         } catch (QueryException $e) {
             $rapport['erreurs'][] = ['ligne' => $numero, 'code' => 'REFUS_BASE', 'message' => 'Donnée refusée par la base : vérifiez les longueurs et valeurs.'];
         }
+    }
+
+    /**
+     * Le même avertissement sur beaucoup de lignes (« Sans fournisseur » sur 150 articles) devient une seule ligne :
+     * « 150 lignes (2 à 151) : Sans fournisseur… ». Au plus 3 lignes, on les garde une par une.
+     */
+    private static function regrouper(array $avertissements): array
+    {
+        $groupes = [];
+        foreach ($avertissements as $a) {
+            $groupes[$a['message']][] = (int) ($a['ligne'] ?? 0);
+        }
+        $resultat = [];
+        foreach ($groupes as $message => $lignes) {
+            $lignes = array_values(array_unique($lignes));
+            sort($lignes);
+            if (count($lignes) <= 3 || in_array(0, $lignes, true)) {
+                foreach ($lignes as $l) {
+                    $resultat[] = ['ligne' => $l, 'message' => $message];
+                }
+
+                continue;
+            }
+            $resultat[] = ['ligne' => 0, 'nombre' => count($lignes), 'lignes' => $lignes,
+                'message' => count($lignes).' lignes ('.self::plages($lignes).') : '.$message];
+        }
+
+        return $resultat;
+    }
+
+    /** [2,3,4,5,9,10] → « 2 à 5, 9, 10 » ; au-delà de 8 plages : « … » */
+    private static function plages(array $lignes): string
+    {
+        $plages = [];
+        $debut = $fin = array_shift($lignes);
+        foreach ([...$lignes, null] as $l) {
+            if ($l === $fin + 1) {
+                $fin = $l;
+
+                continue;
+            }
+            $plages[] = $debut === $fin ? (string) $debut : ($fin === $debut + 1 ? "{$debut}, {$fin}" : "{$debut} à {$fin}");
+            $debut = $fin = $l;
+        }
+
+        return count($plages) > 8 ? implode(', ', array_slice($plages, 0, 8)).'…' : implode(', ', $plages);
     }
 
     private static function obligatoire(array $l, string ...$champs): void
