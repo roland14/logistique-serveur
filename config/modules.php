@@ -18,6 +18,7 @@ return [
         App\Modules\Equipements\Permissions::class,
         App\Modules\Fichiers\Permissions::class,
         App\Modules\Analyses\Permissions::class,
+        App\Modules\Administration\Permissions::class,
     ],
 
     // Prévenus après chaque écriture dans le journal d'audit (méthode apresJournal(JournalAudit $entree)).
