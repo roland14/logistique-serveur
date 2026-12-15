@@ -15,8 +15,11 @@ class Lecteur
 {
     public const MAX_LIGNES = 5000;
 
+    /** Historique Excel : import groupé (requêtes par paquets), un journal d'une année tient dans un fichier. */
+    public const MAX_LIGNES_HISTORIQUE = 60000;
+
     /** @return array{0: array<int, string>, 1: array<int, array<string, string>>} [en-têtes, [numéro de ligne => [en-tête => valeur]]] */
-    public static function lire(string $chemin, string $nomOriginal): array
+    public static function lire(string $chemin, string $nomOriginal, int $maxLignes = self::MAX_LIGNES): array
     {
         $extension = strtolower(pathinfo($nomOriginal, PATHINFO_EXTENSION));
         $brutes = match ($extension) {
@@ -42,8 +45,8 @@ class Lecteur
                 }
             }
             $lignes[$numero] = $ligne;
-            if (count($lignes) > self::MAX_LIGNES) {
-                throw ErreurMetier::regle('FICHIER_TROP_GRAND', 'Au plus '.self::MAX_LIGNES.' lignes par fichier : découpez-le.');
+            if (count($lignes) > $maxLignes) {
+                throw ErreurMetier::regle('FICHIER_TROP_GRAND', 'Au plus '.$maxLignes.' lignes par fichier : découpez-le.');
             }
         }
         if ($entetes === null) {

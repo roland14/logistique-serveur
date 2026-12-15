@@ -17,7 +17,8 @@ use Illuminate\Support\Str;
  *
  * Règles (identiques partout) :
  *  - consommation = sorties validées de nature « sortie sur demande », « consommation interne » ou « autre sortie »
- *    (pas le rebut, ni les retours au fournisseur, ni les transferts entre sites) ;
+ *    (pas le rebut, ni les retours au fournisseur, ni les transferts entre sites), plus la consommation reprise du journal
+ *    Excel (stock.historique_excel, lignes « consommation ») pour la période d'avant l'application ;
  *  - moyenne mensuelle = consommation des N derniers mois (rapports.mois_consommation, 6) ÷ N ;
  *  - consommation par jour = moyenne mensuelle ÷ 30 ;
  *  - délai d'appro = délai du fournisseur principal de l'article, sinon du fournisseur, sinon rapports.delai_appro (90 j) ;
@@ -199,11 +200,18 @@ class Rapports
                  group by s.article_id, s.site_id
             ),
             co as (
-                select m.article_id, m.site_id, sum(m.quantite) as q
-                  from stock.mouvements m join stock.pieces p on p.id = m.piece_id
-                 where p.statut = 'VALIDE' and p.type_piece = 'BS' and p.nature in ({$natures}) and m.sens = -1
-                   and m.date_mouvement >= ? and m.article_id in (select id from art) {$sitesDe('m.site_id')}
-                 group by m.article_id, m.site_id
+                select u.article_id, u.site_id, sum(u.q) as q from (
+                    select m.article_id, m.site_id, m.quantite as q
+                      from stock.mouvements m join stock.pieces p on p.id = m.piece_id
+                     where p.statut = 'VALIDE' and p.type_piece = 'BS' and p.nature in ({$natures}) and m.sens = -1
+                       and m.date_mouvement >= ? and m.article_id in (select id from art) {$sitesDe('m.site_id')}
+                    union all
+                    -- consommation reprise du journal Excel (avant l'application)
+                    select h.article_id, h.site_id, h.quantite
+                      from stock.historique_excel h
+                     where h.consommation and h.date_mouvement >= ? and h.article_id in (select id from art) {$sitesDe('h.site_id')}
+                ) u
+                 group by u.article_id, u.site_id
             ),
             tr as (
                 select m.article_id, sum(m.quantite) as q
@@ -237,7 +245,8 @@ class Rapports
         $bindings = [
             ...$b,
             ...$bSites,                                             // st
-            ...self::NATURES_CONSOMMATION, $debutConso, ...$bSites, // co
+            ...self::NATURES_CONSOMMATION, $debutConso, ...$bSites, // co : mouvements
+            $debutConso, ...$bSites,                                // co : historique Excel
             ...$bSites,                                             // tr
             $depuis ?? '9999-12-31', ...$bSites,                    // pe (sans date : rien)
             ...(isset($f['rapport_id']) ? [$f['rapport_id']] : []),

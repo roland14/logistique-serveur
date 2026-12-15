@@ -75,6 +75,16 @@ class Importateur
             'lot' => ['lot', 'numero_lot'], 'date_peremption' => ['date_peremption', 'peremption'],
             'numero_serie' => ['numero_serie', 'serie', 'sn'], 'prix_unitaire' => ['prix_unitaire', 'prix', 'cout_unitaire', 'pu'],
         ],
+        // Journal repris du fichier Excel : consultation et consommation, jamais le stock (voir HistoriqueExcel)
+        'historique' => [
+            'date*' => ['date', 'date_mouvement'], 'site*' => ['site', 'code_site'],
+            'reference*' => ['reference', 'ref', 'code_article', 'article'], 'sens*' => ['sens', 'mouvement'],
+            'quantite*' => ['quantite', 'qte'], 'consommation' => ['consommation'],
+            'emploi' => ['emploi', 'code_emploi'], 'emploi_libelle' => ['emploi_libelle', 'libelle_emploi'],
+            'document' => ['document', 'ref_bl_bs', 'bon', 'numero_bon'], 'fournisseur' => ['fournisseur'],
+            'demandeur' => ['demandeur'], 'beneficiaire' => ['beneficiaire'], 'projet' => ['projet'],
+            'commentaire' => ['commentaire', 'observation'], 'magasin' => ['magasin'], 'ligne_source' => ['ligne_source', 'ligne_excel'],
+        ],
     ];
 
     /** Exemple affiché dans le modèle à télécharger. */
@@ -86,6 +96,8 @@ class Importateur
         'vehicules' => ['123-AB-4', 'BZV-MAG', 'Toyota', 'Hilux', 'PICKUP', 'DIESEL', '2022', '45000', '80', '', '15/01/2022'],
         'conditionnements' => ['CAB-FO-12', 'TOURET', '2000', 'Touret de 2 km', '', 'oui'],
         'stock_initial' => ['BZV-MAG', 'CAB-FO-12', '2000', 'GENERAL', '', '', '', '850'],
+        'historique' => ['15/03/2026', 'BZV-MAG', 'CAB-FO-12', 'S', '120', 'oui', 'R', 'Raccordement', 'BS094', '', 'DEW', 'M. Exemple',
+            '', 'Raccordement client', 'MAGASIN', '125'],
     ];
 
     public function __construct(
@@ -95,6 +107,7 @@ class Importateur
         private readonly Flotte $flotte,
         private readonly Mouvements $mouvements,
         private readonly Conditionnements $conditionnements,
+        private readonly \App\Modules\Historique\Services\HistoriqueExcel $historique,
     ) {}
 
     /** Modèle CSV (séparateur « ; », UTF-8 avec BOM : Excel l'ouvre directement avec les accents). */
@@ -112,7 +125,13 @@ class Importateur
     public function importer(Connecte $c, string $type, string $chemin, string $nomOriginal, bool $appliquer, bool $mettreAJour = false): array
     {
         $this->mettreAJour = $mettreAJour;
-        [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal);
+        if ($type === 'historique') {
+            // Un journal d'une année (≈ 36 000 lignes) prend environ 150 Mo et quelques secondes
+            @ini_set('memory_limit', '512M');
+            @set_time_limit(300);
+        }
+        [$entetes, $lignes] = Lecteur::lire($chemin, $nomOriginal,
+            $type === 'historique' ? Lecteur::MAX_LIGNES_HISTORIQUE : Lecteur::MAX_LIGNES);
         $correspondance = self::correspondance($type, $entetes);
         $donnees = [];
         foreach ($lignes as $numero => $brute) {
@@ -130,13 +149,14 @@ class Importateur
                 'vehicules' => $this->vehicules($c, $donnees, $rapport),
                 'conditionnements' => $this->conditionnementsDe($c, $donnees, $rapport),
                 'stock_initial' => $this->stockInitial($c, $donnees, $rapport),
+                'historique' => $this->historique->importer($c, $donnees, $rapport, $appliquer),
             };
             usort($rapport['erreurs'], fn ($a, $b) => $a['ligne'] <=> $b['ligne']);
             $rapport['applique'] = $appliquer && $rapport['erreurs'] === [];
             if ($rapport['applique']) {
                 $this->journal->ecrire($c->id(), 'IMPORT', 'import', null,
                     apres: ['type' => $type, 'fichier' => $nomOriginal, 'creees' => $rapport['creees'], 'modifiees' => $rapport['modifiees'],
-                        'ignorees' => $rapport['ignorees']]);
+                        'ignorees' => $rapport['ignorees'], 'supprimees' => $rapport['supprimees'] ?? 0]);
                 DB::commit();
             } else {
                 DB::rollBack();

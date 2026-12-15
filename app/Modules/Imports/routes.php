@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Route;
 | Ces routes sont chargées automatiquement sous /v1 (voir routes/api.php).
 */
 
-Route::pattern('type', 'familles|articles|conditionnements|fournisseurs|vehicules|stock_initial');
+Route::pattern('type', 'familles|articles|conditionnements|fournisseurs|vehicules|stock_initial|historique');
 
 Route::middleware('connecte')->prefix('imports')->group(function () {
     Route::get('{type}/modele', [ImportsController::class, 'modele']);
