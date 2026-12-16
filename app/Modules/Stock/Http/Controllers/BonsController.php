@@ -90,4 +90,21 @@ class BonsController
 
         return response()->json($this->consultation->bon($c, $r['id'], verifierDroits: false), 201);
     }
+
+    /** Écran « Retours en stock » : sorties dont du matériel peut encore revenir. */
+    public function sortiesRetournables(Request $request, RetoursSortie $retours): JsonResponse
+    {
+        $f = $request->validate(['site_id' => ['nullable', 'uuid'], 'recherche' => ['nullable', 'string', 'max:100'],
+            'depuis' => ['nullable', 'date_format:Y-m-d']]);
+
+        return response()->json($retours->sortiesRetournables(Connecte::depuis($request), $f));
+    }
+
+    /** Derniers retours en stock (sorties rendues et retours de prêts). */
+    public function derniersRetours(Request $request, RetoursSortie $retours): JsonResponse
+    {
+        $f = $request->validate(['site_id' => ['nullable', 'uuid']]);
+
+        return response()->json($retours->derniers(Connecte::depuis($request), $f));
+    }
 }

@@ -1,6 +1,5 @@
-Lot L054 (cumulatif L046 à L054) : outillage séparé + réservation d'outils (avec les prêts L053).
+Lot L055 (cumulatif L046 à L055) : écran « Retours en stock » (+ prêts, outillage, réservations, documents personnalisés).
 Après extraction, ces commandes doivent répondre True :
+Test-Path app\Modules\Stock\Services\RetoursSortie.php
 Test-Path app\Modules\Prets\Services\ReservationsOutils.php
-Test-Path app\Modules\Prets\Services\DisponibiliteOutils.php
-Test-Path database\migrations\2026_12_18_100000_prets_reservations.php
-Test-Path database\migrations\2026_12_17_100000_prets.php
+Test-Path tests\Feature\Stock\EcranRetoursTest.php

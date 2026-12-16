@@ -117,6 +117,72 @@ class RetoursSortie
         });
     }
 
+    /**
+     * Sorties en consommation dont une partie peut encore revenir (6 derniers mois par défaut), pour l'écran « Retours en
+     * stock » : on cherche par n° de bon, agent ou bénéficiaire, chantier, référence de demande ou article.
+     * ?site_id=&recherche=&depuis=
+     */
+    public function sortiesRetournables(Connecte $c, array $f): array
+    {
+        $depuis = $f['depuis'] ?? \App\Commun\Dates::aujourdhui()->subMonths(6)->toDateString();
+        $rendu = "(select coalesce(sum(m.quantite), 0) from stock.retours_sortie r
+                     join stock.pieces x on x.id = r.piece_retour_id and x.statut = 'VALIDE'
+                     join stock.mouvements m on m.piece_id = x.id and m.sens = 1 where r.piece_sortie_id = p.id)";
+        $sorti = '(select coalesce(sum(m.quantite), 0) from stock.mouvements m where m.piece_id = p.id and m.sens = -1)';
+        $q = DB::table('stock.pieces as p')->join('socle.sites as s', 's.id', '=', 'p.site_id')
+            ->where('p.type_piece', 'BS')->where('p.statut', 'VALIDE')->whereIn('p.nature', Rapports::NATURES_CONSOMMATION)
+            ->where('p.date_piece', '>=', $depuis)->whereRaw("{$sorti} > {$rendu}")
+            ->select('p.id', 'p.numero', 'p.date_piece', 'p.site_id', 's.code as site_code', 'p.nature', 'p.demandeur', 'p.beneficiaire',
+                'p.projet', 'p.reference_externe')
+            ->selectRaw("(select string_agg(distinct a.reference, ', ') from stock.mouvements m join catalogue.articles a on a.id = m.article_id
+                            where m.piece_id = p.id) as articles")
+            ->selectRaw("{$sorti} as sorti, {$rendu} as rendu");
+        $c->droits()->filtrerSites($q, 'stock.entree.saisir', 'p.site_id');
+        if ($site = $f['site_id'] ?? null) {
+            $q->where('p.site_id', $site);
+        }
+        if ($t = Texte::nettoyer($f['recherche'] ?? null)) {
+            $motif = '%'.mb_strtolower($t).'%';
+            $q->where(fn ($o) => $o->whereRaw('lower(p.numero) like ?', [$motif])
+                ->orWhereRaw("lower(coalesce(p.demandeur, '')) like ?", [$motif])->orWhereRaw("lower(coalesce(p.beneficiaire, '')) like ?", [$motif])
+                ->orWhereRaw("lower(coalesce(p.projet, '')) like ?", [$motif])->orWhereRaw("lower(coalesce(p.reference_externe, '')) like ?", [$motif])
+                ->orWhereExists(fn ($x) => $x->from('stock.mouvements as m')->join('catalogue.articles as a', 'a.id', '=', 'm.article_id')
+                    ->whereColumn('m.piece_id', 'p.id')
+                    ->where(fn ($w) => $w->whereRaw('lower(a.reference) like ?', [$motif])->orWhereRaw('lower(a.designation) like ?', [$motif]))));
+        }
+
+        return $q->orderByDesc('p.date_piece')->orderByDesc('p.numero')->limit(50)->get()->map(fn ($p) => [
+            'id' => $p->id, 'numero' => $p->numero, 'date_piece' => substr($p->date_piece, 0, 10), 'site_id' => $p->site_id,
+            'site_code' => $p->site_code, 'libelle_nature' => Piece::libelleNature($p->nature), 'demandeur' => $p->demandeur,
+            'beneficiaire' => $p->beneficiaire, 'projet' => $p->projet, 'reference_externe' => $p->reference_externe,
+            'articles' => $p->articles, 'deja_rendu' => (float) $p->rendu > 0,
+        ])->all();
+    }
+
+    /** Derniers retours en stock : matériel sorti puis rendu, et retours de prêts. ?site_id= */
+    public function derniers(Connecte $c, array $f): array
+    {
+        $q = DB::table('stock.pieces as p')->join('socle.sites as s', 's.id', '=', 'p.site_id')
+            ->leftJoin('stock.retours_sortie as r', 'r.piece_retour_id', '=', 'p.id')
+            ->leftJoin('stock.pieces as o', 'o.id', '=', 'r.piece_sortie_id')
+            ->leftJoin('prets.prets as pr', fn ($j) => $j->on('pr.numero', '=', 'p.reference_externe')->where('p.nature', '=', 'RETOUR_PRET'))
+            ->where('p.type_piece', 'BE')->whereIn('p.nature', ['RETOUR_SORTIE', 'RETOUR_PRET'])
+            ->select('p.id', 'p.numero', 'p.date_piece', 'p.statut', 'p.nature', 's.code as site_code', 'p.demandeur', 'p.commentaire',
+                'o.id as sortie_id', 'o.numero as sortie', 'pr.id as pret_id', 'pr.numero as pret')
+            ->selectRaw("(select string_agg(a.reference || ' × ' || rtrim(to_char(m.quantite, 'FM999999990.999'), '.'), ', ' order by m.ligne)
+                            from stock.mouvements m join catalogue.articles a on a.id = m.article_id where m.piece_id = p.id) as materiel");
+        $c->droits()->filtrerSites($q, 'stock.consulter', 'p.site_id');
+        if ($site = $f['site_id'] ?? null) {
+            $q->where('p.site_id', $site);
+        }
+
+        return $q->orderByDesc('p.date_piece')->orderByDesc('p.numero')->limit(30)->get()->map(fn ($p) => [
+            'id' => $p->id, 'numero' => $p->numero, 'date' => substr($p->date_piece, 0, 10), 'statut' => $p->statut, 'nature' => $p->nature,
+            'libelle_nature' => Piece::libelleNature($p->nature), 'site_code' => $p->site_code, 'agent' => $p->demandeur,
+            'sortie_id' => $p->sortie_id, 'sortie' => $p->sortie, 'pret_id' => $p->pret_id, 'pret' => $p->pret, 'materiel' => $p->materiel,
+        ])->all();
+    }
+
     /** @return array<string, int> [article_id => millièmes déjà revenus par des retours valides] */
     private static function dejaRendu(string $pieceSortieId): array
     {
