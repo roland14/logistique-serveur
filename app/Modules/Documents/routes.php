@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Documents\Http\Controllers\DocumentsController;
+use App\Modules\Documents\Http\Controllers\PageConnexionController;
 use App\Modules\Documents\Http\Controllers\ReglagesDocumentsController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,4 +45,17 @@ Route::middleware(['connecte', 'permission:admin.documents.personnaliser'])->pre
     Route::delete('logo', [ReglagesDocumentsController::class, 'supprimerLogo']);
     Route::get('logo', [ReglagesDocumentsController::class, 'logo']);
     Route::get('apercu/{modele}', [ReglagesDocumentsController::class, 'apercu'])->where('modele', '[a-z_]+');
+});
+
+// Page de connexion : lue sans être connecté (textes, couleurs, logo, image de fond, annonce)
+Route::prefix('connexion')->group(function () {
+    Route::get('apparence', [PageConnexionController::class, 'lire']);
+    Route::get('images/{quoi}', [PageConnexionController::class, 'image'])->where('quoi', 'logo|fond');
+});
+// … et modifiée dans Paramétrage → Page de connexion
+Route::middleware(['connecte', 'permission:admin.documents.personnaliser'])->prefix('documents/connexion')->group(function () {
+    Route::get('', [PageConnexionController::class, 'reglages']);
+    Route::put('', [PageConnexionController::class, 'enregistrer']);
+    Route::post('images/{quoi}', [PageConnexionController::class, 'envoyerImage'])->where('quoi', 'logo|fond');
+    Route::delete('images/{quoi}', [PageConnexionController::class, 'supprimerImage'])->where('quoi', 'logo|fond');
 });

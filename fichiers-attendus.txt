@@ -1,5 +1,4 @@
-Lot L055 (cumulatif L046 à L055) : écran « Retours en stock » (+ prêts, outillage, réservations, documents personnalisés).
-Après extraction, ces commandes doivent répondre True :
+Lot L056 (cumulatif L046 à L056) : page de connexion personnalisable (+ tout depuis L046).
+Test-Path app\Modules\Documents\Services\PageConnexion.php
+Test-Path app\Modules\Documents\Http\Controllers\PageConnexionController.php
 Test-Path app\Modules\Stock\Services\RetoursSortie.php
-Test-Path app\Modules\Prets\Services\ReservationsOutils.php
-Test-Path tests\Feature\Stock\EcranRetoursTest.php
