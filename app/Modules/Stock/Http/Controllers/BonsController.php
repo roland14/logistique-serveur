@@ -9,6 +9,7 @@ use App\Modules\Stock\Http\Requests\BonEntreeRequest;
 use App\Modules\Stock\Http\Requests\BonSortieRequest;
 use App\Modules\Stock\Services\Consultation;
 use App\Modules\Stock\Services\Mouvements;
+use App\Modules\Stock\Services\RetoursSortie;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -61,5 +62,32 @@ class BonsController
         $p = $this->mouvements->annuler($c, $piece, trim($request->validated('motif')));
 
         return response()->json($this->consultation->bon($c, $p->id, verifierDroits: false));
+    }
+
+    /** Ce qui peut encore revenir d'un bon de sortie (et les retours déjà faits). */
+    public function retournable(Request $request, RetoursSortie $retours, string $piece): JsonResponse
+    {
+        return response()->json($retours->retournable(Connecte::depuis($request), $piece));
+    }
+
+    /** Retour en stock de matériel sorti et pas utilisé : bon d'entrée relié à la sortie. */
+    public function retour(Request $request, RetoursSortie $retours, string $piece): JsonResponse
+    {
+        $d = $request->validate([
+            'date_piece' => ['nullable', 'date'],
+            'commentaire' => ['nullable', 'string', 'max:1000'],
+            'emplacement_id' => ['nullable', 'uuid'],
+            'lignes' => ['required', 'array', 'min:1', 'max:200'],
+            'lignes.*.article_id' => ['required', 'uuid'],
+            'lignes.*.quantite' => ['nullable', 'numeric', 'gt:0'],
+            'lignes.*.series' => ['nullable', 'array', 'max:500'],
+            'lignes.*.series.*' => ['string', 'max:60'],
+            'lignes.*.lot' => ['nullable', 'string', 'max:60'],
+            'lignes.*.etat' => ['nullable', 'in:BON,DEFECTUEUX'],
+        ]);
+        $c = Connecte::depuis($request);
+        $r = $retours->rendre($c, $piece, $d);
+
+        return response()->json($this->consultation->bon($c, $r['id'], verifierDroits: false), 201);
     }
 }

@@ -206,6 +206,12 @@ class Rapports
                      where p.statut = 'VALIDE' and p.type_piece = 'BS' and p.nature in ({$natures}) and m.sens = -1
                        and m.date_mouvement >= ? and m.article_id in (select id from art) {$sitesDe('m.site_id')}
                     union all
+                    -- matériel sorti puis rendu (retour sur bon de sortie) : la consommation est nette
+                    select m.article_id, m.site_id, -m.quantite
+                      from stock.mouvements m join stock.pieces p on p.id = m.piece_id
+                     where p.statut = 'VALIDE' and p.type_piece = 'BE' and p.nature = 'RETOUR_SORTIE' and m.sens = 1
+                       and m.date_mouvement >= ? and m.article_id in (select id from art) {$sitesDe('m.site_id')}
+                    union all
                     -- consommation reprise du journal Excel (avant l'application)
                     select h.article_id, h.site_id, h.quantite
                       from stock.historique_excel h
@@ -246,6 +252,7 @@ class Rapports
             ...$b,
             ...$bSites,                                             // st
             ...self::NATURES_CONSOMMATION, $debutConso, ...$bSites, // co : mouvements
+            $debutConso, ...$bSites,                                // co : retours sur bons de sortie
             $debutConso, ...$bSites,                                // co : historique Excel
             ...$bSites,                                             // tr
             $depuis ?? '9999-12-31', ...$bSites,                    // pe (sans date : rien)

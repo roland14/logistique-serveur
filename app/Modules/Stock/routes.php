@@ -58,6 +58,8 @@ Route::middleware('connecte')->prefix('stock')->group(function () {
     Route::post('ajustements', [OperationsController::class, 'ajustement'])->middleware('permission:stock.ajustement.saisir');
     Route::post('deplacements', [OperationsController::class, 'deplacement']);       // droit selon la nature (service)
     Route::post('bons/{piece}/annuler', [BonsController::class, 'annuler'])->middleware('permission:stock.annuler');
+    Route::get('bons/{piece}/retour', [BonsController::class, 'retournable'])->middleware('permission:stock.consulter');
+    Route::post('bons/{piece}/retour', [BonsController::class, 'retour'])->middleware('permission:stock.entree.saisir');
 
     // ------------------------------------------------------------ transferts entre sites
     Route::post('transferts', [TransfertsController::class, 'store'])->middleware('permission:stock.transfert.expedier');

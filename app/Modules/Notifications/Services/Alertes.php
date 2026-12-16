@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  *  - transferts toujours en route (une fois par semaine) ;
  *  - demandes approuvées toujours pas servies ;
  *  - retours fournisseur sans règlement depuis plus de 30 jours (une fois par semaine) ;
- *  - documents de véhicule et permis qui expirent (une fois par document).
+ *  - documents de véhicule et permis qui expirent (une fois par document) ;
+ *  - matériel prêté aux agents pas rendu à la date prévue.
  */
 class Alertes
 {
@@ -84,6 +85,19 @@ class Alertes
                     'message' => $enAttente->take(8)->implode(', ').($enAttente->count() > 8 ? '…' : ''),
                     'site_id' => $site->id, 'cle' => "demandes:{$site->id}:{$date}"]));
             }
+        }
+
+        // Matériel prêté pas rendu à la date prévue (une alerte par site et par jour, aux gestionnaires des prêts)
+        $prets = DB::table('prets.prets as p')->join('socle.sites as s', 's.id', '=', 'p.site_id')
+            ->where('p.statut', 'EN_COURS')->whereNotNull('p.retour_prevu')->where('p.retour_prevu', '<', $date)
+            ->orderBy('p.retour_prevu')->get(['p.numero', 'p.agent', 'p.retour_prevu', 'p.site_id', 's.code as site_code'])->groupBy('site_id');
+        foreach ($prets as $siteId => $liste) {
+            $compter('PRET_EN_RETARD', Notifier::envoyer(Destinataires::avecPermission('prets.gerer', $siteId), [
+                'type' => 'PRET_EN_RETARD', 'niveau' => 'ALERTE',
+                'titre' => $liste->count()." prêt(s) de matériel pas rendu(s) à temps à {$liste->first()->site_code}",
+                'message' => $liste->take(6)->map(fn ($p) => "{$p->numero} ({$p->agent}, prévu le {$this->date($p->retour_prevu)})")->implode(', ')
+                    .($liste->count() > 6 ? '…' : ''),
+                'site_id' => $siteId, 'cle' => "prets-retard:{$siteId}:{$date}"]));
         }
 
         // Bons de commande en retard de livraison

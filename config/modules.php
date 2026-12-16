@@ -19,6 +19,7 @@ return [
         App\Modules\Fichiers\Permissions::class,
         App\Modules\Analyses\Permissions::class,
         App\Modules\Administration\Permissions::class,
+        App\Modules\Prets\Permissions::class,
     ],
 
     // Prévenus après chaque écriture dans le journal d'audit (méthode apresJournal(JournalAudit $entree)).
@@ -63,6 +64,7 @@ return [
         'expedition' => ['table' => 'transport.expeditions', 'site' => 'site_id', 'permission' => 'transport.consulter'],
         'contrat' => ['table' => 'equipements.contrats', 'site' => 'site_id', 'permission' => 'equipements.consulter'],
         'lieu' => ['table' => 'equipements.lieux', 'site' => 'site_id', 'permission' => 'equipements.consulter'],
+        'pret' => ['table' => 'prets.prets', 'site' => 'site_id', 'permission' => 'prets.consulter'],
         'pose' => ['table' => 'equipements.poses', 'permission' => 'equipements.consulter',
             'site' => '(select l.site_id from equipements.lieux l where l.id = lieu_id)'],
     ],

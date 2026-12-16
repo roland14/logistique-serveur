@@ -1,9 +1,8 @@
-Lot L052 (cumulatif L046 à L052) : personnalisation des documents PDF + codes QR.
-Après extraction, ces fichiers doivent exister (Test-Path doit répondre True) :
-Test-Path app\Commun\Pdf\QrCode.php
-Test-Path app\Commun\Pdf\Image.php
+Lot L053 (cumulatif L046 à L053) : prêts de matériel aux agents + retours sur bon de sortie.
+Après extraction, ces commandes doivent répondre True :
+Test-Path app\Modules\Prets\Services\Prets.php
+Test-Path app\Modules\Prets\routes.php
+Test-Path app\Modules\Stock\Services\RetoursSortie.php
+Test-Path database\migrations\2026_12_17_100000_prets.php
 Test-Path app\Modules\Documents\Services\ReglagesDocuments.php
-Test-Path app\Modules\Documents\Http\Controllers\ReglagesDocumentsController.php
-Test-Path database\migrations\2026_12_16_100000_documents_reglages.php
 Test-Path app\Modules\Administration\Services\Suppressions.php
-Test-Path app\Modules\Accueil\Services\Perimetre.php

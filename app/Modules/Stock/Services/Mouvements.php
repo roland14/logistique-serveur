@@ -280,6 +280,21 @@ class Mouvements
                     .'s\'annule pas. Corrigez par un ajustement ou un transfert retour.'),
                 default => null,
             };
+            // Bons d'un prêt : ils se corrigent depuis le prêt (annulation tant que rien n'est revenu), sinon le prêt se désaccorde.
+            if (in_array($p->nature, ['PRET', 'RETOUR_PRET'], true)) {
+                throw ErreurMetier::regle('ANNULATION_IMPOSSIBLE', "{$p->numero} appartient au prêt {$p->reference_externe} : "
+                    .($p->nature === 'PRET' ? 'annulez le prêt depuis sa fiche (possible tant que rien n\'est revenu).'
+                        : 'un retour de prêt ne s\'annule pas ; corrigez le stock par un ajustement si besoin.'));
+            }
+            // Sortie dont une partie est déjà revenue : annuler d'abord les retours, sinon le matériel rentrerait deux fois.
+            if ($p->type_piece === 'BS') {
+                $retours = DB::table('stock.retours_sortie as r')->join('stock.pieces as x', 'x.id', '=', 'r.piece_retour_id')
+                    ->where('r.piece_sortie_id', $p->id)->where('x.statut', 'VALIDE')->pluck('x.numero');
+                if ($retours->isNotEmpty()) {
+                    throw ErreurMetier::regle('ANNULATION_IMPOSSIBLE', "Du matériel de {$p->numero} est déjà revenu ("
+                        .$retours->implode(', ').') : annulez d\'abord ce(s) retour(s).');
+                }
+            }
             if ($p->type_piece === 'AJ' && $p->nature === 'INVENTAIRE') {
                 throw ErreurMetier::regle('ANNULATION_IMPOSSIBLE', "{$p->numero} constate le résultat d'un inventaire : il ne "
                     .'s\'annule pas. Un nouvel inventaire corrigera, si besoin.');

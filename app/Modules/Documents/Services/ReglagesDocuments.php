@@ -32,6 +32,7 @@ class ReglagesDocuments
         'demande' => ['Demande de matériel', 'Demande de matériel', ['Demandeur', 'Chef de service', 'Logistique']],
         'retour' => ['Bon de retour fournisseur', 'Bon de retour fournisseur', ['Magasinier', 'Transporteur', 'Réception par le fournisseur']],
         'consultation' => ['Tableau comparatif des offres', null, ['Acheteur', 'Responsable logistique', 'Direction']],
+        'pret' => ['Fiche de prêt ou de décharge de matériel', 'Fiche de prêt de matériel', ['Remis par (magasin)', 'Emprunteur', 'Retour constaté par']],
     ];
 
     private const LONGUEURS = ['societe' => 120, 'service' => 120, 'adresse' => 250, 'contact' => 250, 'pied' => 200, 'pied_2' => 250,

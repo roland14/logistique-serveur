@@ -72,6 +72,9 @@ class Piece extends Modele
             'TRANSFERT_SORTIE' => 'Transfert vers un autre site',
             'TRANSFERT_ENTREE' => "Réception d'un transfert",
             'ANNULATION' => 'Annulation',
+            'PRET' => 'Prêt de matériel',
+            'RETOUR_PRET' => 'Retour de prêt',
+            'RETOUR_SORTIE' => 'Retour de matériel sorti',
         ][$nature] ?? $nature;
     }
 

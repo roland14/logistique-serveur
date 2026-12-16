@@ -62,8 +62,10 @@ class DetailRapport
             'autres' => fn ($q) => $q->where(fn ($o) => $o->whereNotIn('p.type_piece', ['BE', 'BS'])->orWhere('p.statut', '<>', 'VALIDE')
                 ->orWhere(fn ($x) => $x->where('p.type_piece', 'BE')->where('m.sens', '<>', 1))
                 ->orWhere(fn ($x) => $x->where('p.type_piece', 'BS')->where('m.sens', '<>', -1))),
-            'consommation' => fn ($q) => $q->where('p.type_piece', 'BS')->where('p.statut', 'VALIDE')->where('m.sens', -1)
-                ->whereIn('p.nature', $natures),
+            // Sorties en consommation, moins le matériel rendu ensuite (retours sur bon de sortie)
+            'consommation' => fn ($q) => $q->where('p.statut', 'VALIDE')->where(fn ($o) => $o
+                ->where(fn ($x) => $x->where('p.type_piece', 'BS')->where('m.sens', -1)->whereIn('p.nature', $natures))
+                ->orWhere(fn ($x) => $x->where('p.type_piece', 'BE')->where('m.sens', 1)->where('p.nature', 'RETOUR_SORTIE'))),
             default => throw ErreurMetier::regle('DETAIL_INCONNU', 'Détail demandé inconnu.'),
         };
         $lignes = $this->mouvements($articleId, $sites, $resultat['depuis'], $filtre, self::MAX_LIGNES);
@@ -81,7 +83,9 @@ class DetailRapport
             usort($lignes, fn ($a, $b) => strcmp($b['date'], $a['date']));
             $lignes = array_slice($lignes, 0, self::MAX_LIGNES);
         }
-        $total = array_sum(array_map(fn ($l) => abs($l['quantite']), $lignes));
+        $total = $quoi === 'consommation'
+            ? abs(array_sum(array_map(fn ($l) => $l['quantite'], $lignes)))     // net des retours
+            : array_sum(array_map(fn ($l) => abs($l['quantite']), $lignes));
 
         return [...$resultat, 'lignes' => $lignes, 'total' => $total, 'tronque' => count($lignes) >= self::MAX_LIGNES,
             'mois_consommation' => $mois];
