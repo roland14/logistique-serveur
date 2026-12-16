@@ -3,8 +3,10 @@
 namespace App\Modules\Prets\Http\Controllers;
 
 use App\Commun\Http\Pagination;
+use App\Modules\Prets\Services\DisponibiliteOutils;
 use App\Modules\Prets\Services\FichePret;
 use App\Modules\Prets\Services\Prets;
+use App\Modules\Prets\Services\ReservationsOutils;
 use App\Modules\Socle\Securite\Connecte;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,6 +52,7 @@ class PretsController
             'lignes.*.lot' => ['nullable', 'string', 'max:60'],
             'lignes.*.emplacement_id' => ['nullable', 'uuid'],
             'lignes.*.compteur' => ['nullable', 'numeric', 'min:0'],
+            'ignorer_reservations' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($this->prets->preter(Connecte::depuis($request), $d), 201);
@@ -102,5 +105,42 @@ class PretsController
 
         return response($doc['contenu'], 200, ['Content-Type' => 'application/pdf',
             'Content-Disposition' => "{$disposition}; filename=\"{$doc['nom']}\"", 'Cache-Control' => 'no-store']);
+    }
+
+    /** Où est cet outil : magasin, quarantaine, chez les agents, perdus ; appareils ; réservations à venir. */
+    public function outil(Request $request, DisponibiliteOutils $dispo, string $article_outil): JsonResponse
+    {
+        return response()->json($dispo->article(Connecte::depuis($request), $article_outil));
+    }
+
+    public function reservations(Request $request, ReservationsOutils $reservations): JsonResponse
+    {
+        $f = $request->validate(['site_id' => ['nullable', 'uuid'], 'article_id' => ['nullable', 'uuid'], 'demandeur_id' => ['nullable', 'uuid'],
+            'statut' => ['nullable', 'in:ACTIVE,HONOREE,ANNULEE,TOUTES']]);
+
+        return response()->json($reservations->liste(Connecte::depuis($request), $f));
+    }
+
+    public function reservation(Request $request, ReservationsOutils $reservations, string $reservation): JsonResponse
+    {
+        return response()->json($reservations->detail(Connecte::depuis($request), $reservation));
+    }
+
+    public function reserver(Request $request, ReservationsOutils $reservations): JsonResponse
+    {
+        $d = $request->validate([
+            'site_id' => ['required', 'uuid'], 'article_id' => ['required', 'uuid'], 'numero_serie' => ['nullable', 'string', 'max:60'],
+            'quantite' => ['nullable', 'numeric', 'gt:0'], 'demandeur_id' => ['required', 'uuid'], 'du' => ['required', 'date'],
+            'au' => ['nullable', 'date'], 'motif' => ['required', 'string', 'max:250'],
+        ]);
+
+        return response()->json($reservations->reserver(Connecte::depuis($request), $d), 201);
+    }
+
+    public function annulerReservation(Request $request, ReservationsOutils $reservations, string $reservation): JsonResponse
+    {
+        $d = $request->validate(['motif' => ['required', 'string', 'min:3', 'max:250']]);
+
+        return response()->json($reservations->annuler(Connecte::depuis($request), $reservation, $d['motif']));
     }
 }

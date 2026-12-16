@@ -72,7 +72,13 @@ class Seuils
             ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
             ->where('s.site_id', $siteId)->when($articleIds, fn ($q) => $q->whereIn('s.article_id', $articleIds))
             ->orderBy('a.reference')
-            ->get(['s.article_id', 'a.reference', 'a.designation', 'u.code as unite', 's.minimum', 's.maximum']);
+            ->get(['s.article_id', 'a.reference', 'a.designation', 'a.type_article', 'u.code as unite', 's.minimum', 's.maximum']);
+        // Outillage : ce qui est prêté aux agents reviendra ; il compte comme possédé, sinon un outil sorti ferait racheter.
+        $enPret = DB::table('prets.lignes as l')->join('prets.prets as p', 'p.id', '=', 'l.pret_id')
+            ->where('p.site_id', $siteId)->where('p.statut', 'EN_COURS')
+            ->whereIn('l.article_id', $seuils->where('type_article', 'OUTILLAGE')->pluck('article_id')->all())
+            ->groupBy('l.article_id')->pluck(DB::raw('sum(l.quantite - l.quantite_rendue - l.quantite_perdue)'), 'l.article_id')
+            ->map(fn ($q) => Quantites::milliemes($q));
         $lignes = [];
         foreach ($seuils as $s) {
             $libre = Reservations::utilisable($siteId, $s->article_id) - Reservations::quantite($siteId, $s->article_id);
@@ -85,11 +91,13 @@ class Seuils
             }
             $min = Quantites::milliemes($s->minimum);
             $max = Quantites::milliemes($s->maximum);
-            $projete = $libre + $transit + $commande;
+            $pret = $enPret[$s->article_id] ?? 0;
+            $projete = $libre + $transit + $commande + $pret;
             $lignes[] = [
                 'article_id' => $s->article_id, 'reference' => $s->reference, 'designation' => $s->designation, 'unite' => $s->unite,
                 'minimum' => $min / 1000, 'maximum' => $max / 1000, 'libre' => $libre / 1000, 'en_transit' => $transit / 1000,
-                'en_commande' => $commande / 1000, 'projete' => $projete / 1000,
+                'en_commande' => $commande / 1000, 'en_pret' => $pret / 1000, 'projete' => $projete / 1000,
+                'outillage' => $s->type_article === 'OUTILLAGE',
                 'rupture' => $libre <= 0, 'a_commander' => $projete <= $min, 'quantite_suggeree' => $projete <= $min ? max(0, $max - $projete) / 1000 : 0,
             ];
         }

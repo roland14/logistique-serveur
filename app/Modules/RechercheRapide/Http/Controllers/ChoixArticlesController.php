@@ -8,7 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * GET /v1/catalogue/articles/choix?recherche=&taille=15 : articles actifs pour le champ « Chercher un article ».
+ * GET /v1/catalogue/articles/choix?recherche=&taille=15&d_abord= : articles actifs pour le champ « Chercher un article ».
+ * d_abord=OUTILLAGE (saisie d'un prêt) : les articles de ce type passent en tête.
  * Même règle que la liste des articles (chaque mot doit apparaître, références qui commencent par la saisie en tête),
  * mais en une seule requête (unité, famille et fournisseur joints ; pas de comptage).
  */
@@ -16,7 +17,8 @@ class ChoixArticlesController
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $d = $request->validate(['recherche' => ['required', 'string', 'min:1', 'max:100'], 'taille' => ['nullable', 'integer', 'min:1', 'max:50']]);
+        $d = $request->validate(['recherche' => ['required', 'string', 'min:1', 'max:100'], 'taille' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'd_abord' => ['nullable', 'in:CONSOMMABLE,EQUIPEMENT,OUTILLAGE,PIECE_VEHICULE']]);
         $taille = (int) ($d['taille'] ?? 15);
         $q = DB::table('catalogue.articles as a')
             ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
@@ -25,6 +27,9 @@ class ChoixArticlesController
             ->where('a.actif', true);
         foreach (array_filter(explode(' ', Texte::pourRecherche($d['recherche']))) as $terme) {
             $q->where('a.texte_recherche', 'like', '%'.addcslashes($terme, '%_\\').'%');
+        }
+        if ($type = $d['d_abord'] ?? null) {
+            $q->orderByRaw('case when a.type_article = ? then 0 else 1 end', [$type]);
         }
         $lignes = $q->orderByRaw('case when a.reference like ? then 0 else 1 end', [addcslashes(Texte::code($d['recherche']), '%_\\').'%'])
             ->orderBy('a.reference')->limit($taille)

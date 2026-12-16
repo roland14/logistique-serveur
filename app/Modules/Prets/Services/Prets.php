@@ -66,6 +66,20 @@ class Prets
         }
         $motif = Texte::nettoyer($d['motif'] ?? null) ?? throw ErreurMetier::regle('MOTIF', "Indiquez le motif (l'intervention, le chantier…).");
         $libelleAgent = mb_substr($agent->nom.($agent->matricule ? " ({$agent->matricule})" : ''), 0, 150);
+        // Réservations d'autres agents sur ce matériel et cette période : on prévient avant de prêter
+        if (! ($d['ignorer_reservations'] ?? false)) {
+            $aControler = array_map(function ($l) {
+                [$article, $unite] = Mouvements::controlerArticle($l['article_id']);
+                $series = Suivi::numeros($l['series'] ?? null);
+
+                return ['article_id' => $article->id, 'reference' => $article->reference, 'series' => $series,
+                    'q' => $series !== [] ? count($series) * 1000 : Quantites::controler($l['quantite'] ?? 0, $unite->decimales, $article->reference, $unite->code)];
+            }, $d['lignes']);
+            $conflits = ReservationsOutils::conflitsPourPret($site->id, $agent->id, $aControler, $jour->toDateString(), $retourPrevu?->toDateString());
+            if ($conflits !== []) {
+                throw ErreurMetier::conflit(implode(' ', $conflits), 'MATERIEL_RESERVE', ['conflits' => $conflits]);
+            }
+        }
         $compteurs = [];
         foreach ($d['lignes'] as $l) {
             if (isset($l['compteur']) && $l['compteur'] !== '' && $l['compteur'] !== null) {
@@ -121,6 +135,8 @@ class Prets
                     'article_id' => $g['article_id'], 'lot_id' => $g['lot_id'], 'quantite' => Quantites::versBase($g['q']),
                     'compteur_depart' => $compteurs[$g['article_id']] ?? null]);
             }
+            ReservationsOutils::honorer($id, $site->id, $agent->id, array_values(array_unique(array_map(fn ($l) => strtolower($l['article_id']), $d['lignes']))),
+                $jour->toDateString(), $retourPrevu?->toDateString());
             $this->journal->ecrire($c->id(), 'CREATION', 'pret', $id,
                 apres: ['numero' => $numero, 'type' => $type, 'agent' => $libelleAgent, 'bon_sortie' => $piece->numero]);
 

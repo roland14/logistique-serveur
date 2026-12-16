@@ -39,6 +39,7 @@ class Rapports
         'NECESSAIRE' => 'Approvisionnement nécessaire',
         'SATISFAISANT' => 'Niveau satisfaisant',
         'SANS_CONSOMMATION' => 'Sans consommation',
+        'OUTILLAGE' => 'Outillage (se prête)',
     ];
 
     // ------------------------------------------------------------------ listes de rapport
@@ -181,7 +182,7 @@ class Rapports
 
         $sql = "
             with art as (
-                select a.id, a.reference, a.designation, u.code as unite, a.famille_id,
+                select a.id, a.reference, a.designation, u.code as unite, a.famille_id, a.type_article,
                        case when sf.parent_id is null then sf.nom else pf.nom end as famille,
                        case when sf.parent_id is null then null else sf.nom end as sous_famille,
                        coalesce(af.delai_jours, fo.delai_jours, {$delaiDefaut}) as delai
@@ -239,7 +240,7 @@ class Rapports
                        coalesce(st.q, 0) as stock, coalesce(co.q, 0) as conso
                   from st full join co on co.article_id = st.article_id and co.site_id = st.site_id
             )
-            select art.id, art.reference, art.designation, art.unite, art.famille, art.sous_famille, art.delai,
+            select art.id, art.reference, art.designation, art.unite, art.famille, art.sous_famille, art.delai, art.type_article,
                    x.site_id, x.stock, x.conso, coalesce(tr.q, 0) as transit,
                    coalesce(pe.net, 0) as net, coalesce(pe.entrees, 0) as entrees, coalesce(pe.sorties, 0) as sorties
               from art
@@ -264,6 +265,7 @@ class Rapports
             $a = $parArticle[$r->id] ??= [
                 'article_id' => $r->id, 'reference' => $r->reference, 'designation' => $r->designation, 'unite' => $r->unite,
                 'famille' => $r->famille, 'sous_famille' => $r->sous_famille, 'delai_appro' => (int) $r->delai,
+                'type_article' => $r->type_article,
                 'par_site' => [], 'conso_periode' => 0.0, 'transit' => (float) $r->transit,
                 'net' => (float) $r->net, 'entrees' => (float) $r->entrees, 'sorties' => (float) $r->sorties,
             ];
@@ -282,8 +284,9 @@ class Rapports
             $parJour = $moyenne / 30;
             $delai = $a['delai_appro'];
             $jours = $parJour > 0 ? (int) floor($stock / $parJour) : null;
-            $criticite = $parJour <= 0 ? 'SANS_CONSOMMATION'
-                : ($jours <= $delai ? 'URGENT' : ($jours <= $delai + $securite ? 'NECESSAIRE' : 'SATISFAISANT'));
+            // L'outillage se prête et revient : pas de besoin d'achat calculé sur des sorties
+            $criticite = $a['type_article'] === 'OUTILLAGE' ? 'OUTILLAGE' : ($parJour <= 0 ? 'SANS_CONSOMMATION'
+                : ($jours <= $delai ? 'URGENT' : ($jours <= $delai + $securite ? 'NECESSAIRE' : 'SATISFAISANT')));
             $ligne = [
                 'n' => ++$n, 'article_id' => $a['article_id'], 'reference' => $a['reference'], 'designation' => $a['designation'],
                 'unite' => $a['unite'], 'famille' => $a['famille'], 'sous_famille' => $a['sous_famille'],

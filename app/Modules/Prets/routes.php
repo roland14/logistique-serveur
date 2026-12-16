@@ -12,9 +12,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::pattern('pret', '[0-9a-fA-F-]{36}');
 Route::pattern('demandeur', '[0-9a-fA-F-]{36}');
+Route::pattern('reservation', '[0-9a-fA-F-]{36}');
 
 Route::middleware('connecte')->prefix('prets')->group(function () {
+    // Disponibilité d'un outil (fiche article) : droit du stock ou des prêts, contrôlé par le service
+    Route::get('outils/{article_outil}', [PretsController::class, 'outil'])->where('article_outil', '[0-9a-fA-F-]{36}');
+
     Route::middleware('permission:prets.consulter')->group(function () {
+        Route::get('reservations', [PretsController::class, 'reservations']);
+        Route::get('reservations/{reservation}', [PretsController::class, 'reservation']);
         Route::get('', [PretsController::class, 'index']);
         Route::get('{pret}', [PretsController::class, 'show']);
         Route::get('{pret}/fiche', [PretsController::class, 'fiche']);
@@ -25,5 +31,7 @@ Route::middleware('connecte')->prefix('prets')->group(function () {
         Route::post('{pret}/retours', [PretsController::class, 'rendre']);
         Route::post('{pret}/prolonger', [PretsController::class, 'prolonger']);
         Route::post('{pret}/annuler', [PretsController::class, 'annuler']);
+        Route::post('reservations', [PretsController::class, 'reserver']);
+        Route::post('reservations/{reservation}/annuler', [PretsController::class, 'annulerReservation']);
     });
 });
