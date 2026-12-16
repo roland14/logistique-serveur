@@ -4,7 +4,8 @@ namespace App\Commun\Pdf;
 
 /**
  * Petit générateur de PDF, sans dépendance : pages A4, polices Helvetica et Helvetica gras (accents français compris),
- * texte, traits, rectangles, filigrane et codes-barres Code 128 vectoriels (nets à toutes les tailles d'impression).
+ * texte, traits, rectangles (en gris ou en couleur), filigrane, images (logo PNG ou JPEG), codes-barres Code 128 et
+ * codes QR vectoriels (nets à toutes les tailles d'impression).
  *
  * Toutes les mesures sont en millimètres, l'origine en haut à gauche de la page ; « y » d'un texte est le haut de la ligne.
  */
@@ -20,6 +21,9 @@ final class Pdf
     private array $pages = [];
 
     private int $courante = -1;
+
+    /** @var array<string, Image> images utilisées (une seule copie dans le fichier, même sur 50 pages) */
+    private array $images = [];
 
     public function __construct(string $orientation = 'P', private readonly string $titre = '', private readonly string $auteur = '')
     {
@@ -88,7 +92,7 @@ final class Pdf
      * Le texte trop long pour $largeur est raccourci avec « … ».
      */
     public function texte(float $x, float $y, string $texte, float $taille = 9, bool $gras = false, string $alignement = 'G',
-                          ?float $largeur = null, float $gris = 0): void
+                          ?float $largeur = null, float $gris = 0, ?string $couleur = null): void
     {
         if ($texte === '') {
             return;
@@ -103,8 +107,8 @@ final class Pdf
             $x += $largeur - $l;
         }
         $ligneDeBase = $y + $taille * 0.8 / self::PT;
-        $couleur = $gris > 0 ? sprintf('%.3F g ', $gris) : '';
-        $this->ecrire(sprintf('q %sBT /%s %.2F Tf %.2F %.2F Td (%s) Tj ET Q', $couleur, $gras ? 'F2' : 'F1', $taille,
+        $teinte = $couleur !== null ? self::rgb($couleur, 'rg').' ' : ($gris > 0 ? sprintf('%.3F g ', $gris) : '');
+        $this->ecrire(sprintf('q %sBT /%s %.2F Tf %.2F %.2F Td (%s) Tj ET Q', $teinte, $gras ? 'F2' : 'F1', $taille,
             $x * self::PT, ($this->hauteur - $ligneDeBase) * self::PT, self::echapper(self::encoder($texte))));
     }
 
@@ -158,9 +162,10 @@ final class Pdf
 
     // ------------------------------------------------------------------ dessin
 
-    public function ligne(float $x1, float $y1, float $x2, float $y2, float $epaisseur = 0.2, float $gris = 0): void
+    public function ligne(float $x1, float $y1, float $x2, float $y2, float $epaisseur = 0.2, float $gris = 0, ?string $couleur = null): void
     {
-        $this->ecrire(sprintf('q %.3F G %.2F w %.2F %.2F m %.2F %.2F l S Q', $gris, $epaisseur * self::PT,
+        $this->ecrire(sprintf('q %s %.2F w %.2F %.2F m %.2F %.2F l S Q', $couleur !== null ? self::rgb($couleur, 'RG') : sprintf('%.3F G', $gris),
+            $epaisseur * self::PT,
             $x1 * self::PT, ($this->hauteur - $y1) * self::PT, $x2 * self::PT, ($this->hauteur - $y2) * self::PT));
     }
 
@@ -178,6 +183,54 @@ final class Pdf
         };
         $this->ecrire(sprintf('q %s%.2F w %.2F %.2F %.2F %.2F re %s Q', $remplissage !== null ? sprintf('%.3F g ', $remplissage) : '',
             $epaisseur * self::PT, $x * self::PT, ($this->hauteur - $y - $h) * self::PT, $l * self::PT, $h * self::PT, $operation));
+    }
+
+    /** Rectangle plein d'une couleur (#RRGGBB) : bandeau, liseré. */
+    public function aplat(float $x, float $y, float $l, float $h, string $couleur): void
+    {
+        $this->ecrire(sprintf('q %s %.2F %.2F %.2F %.2F re f Q', self::rgb($couleur, 'rg'), $x * self::PT,
+            ($this->hauteur - $y - $h) * self::PT, $l * self::PT, $h * self::PT));
+    }
+
+    /** Image (logo) dans le cadre ($x, $y, $l, $h), en mm : l'appelant garde les proportions (Image::ajuster). */
+    public function image(float $x, float $y, float $l, float $h, Image $image): void
+    {
+        $cle = array_search($image, $this->images, true);
+        if ($cle === false) {
+            $cle = 'Im'.(count($this->images) + 1);
+            $this->images[$cle] = $image;
+        }
+        $this->ecrire(sprintf('q %.3F 0 0 %.3F %.3F %.3F cm /%s Do Q', $l * self::PT, $h * self::PT, $x * self::PT,
+            ($this->hauteur - $y - $h) * self::PT, $cle));
+    }
+
+    /**
+     * Code QR carré de $taille mm en ($x, $y), zone blanche non comprise (laisser 2 mm autour).
+     * Renvoie false (sans rien dessiner) si le texte est trop long pour un code QR.
+     */
+    public function qr(float $x, float $y, float $taille, string $texte): bool
+    {
+        $m = QrCode::matrice($texte);
+        if ($m === null) {
+            return false;
+        }
+        $module = $taille / count($m);
+        $rectangles = '';
+        foreach ($m as $ligne => $modules) {
+            $debut = null;
+            foreach ([...$modules, false] as $colonne => $noir) {        // modules noirs voisins : un seul rectangle
+                if ($noir && $debut === null) {
+                    $debut = $colonne;
+                } elseif (! $noir && $debut !== null) {
+                    $rectangles .= sprintf('%.3F %.3F %.3F %.3F re ', ($x + $debut * $module) * self::PT,
+                        ($this->hauteur - $y - ($ligne + 1) * $module) * self::PT, ($colonne - $debut) * $module * self::PT, $module * self::PT);
+                    $debut = null;
+                }
+            }
+        }
+        $this->ecrire("q 0 g {$rectangles}f Q");
+
+        return true;
     }
 
     /** Grand texte en diagonale, gris clair, sous le contenu de la page (ANNULÉ, DUPLICATA, PROJET…). */
@@ -237,14 +290,34 @@ final class Pdf
         $boite = sprintf('[0 0 %.2F %.2F]', $this->largeur * self::PT, $this->hauteur * self::PT);
         $enfants = [];
         $numero = 6;
+        // Images : un objet par image (et un pour sa transparence), partagé par toutes les pages
+        $xobjets = '';
+        foreach ($this->images as $cle => $img) {
+            $masque = '';
+            if ($img->masque !== null) {
+                $objets[$numero] = $img->dictionnaireMasque()."\nstream\n{$img->masque}\nendstream";
+                $masque = " /SMask {$numero} 0 R";
+                $numero++;
+            }
+            $dict = '';
+            foreach ($img->dictionnaire as $k => $v) {
+                $dict .= " {$k} {$v}";
+            }
+            $objets[$numero] = "<< /Type /XObject /Subtype /Image /Width {$img->largeur} /Height {$img->hauteur}{$dict}{$masque} /Length "
+                .strlen($img->donnees)." >>\nstream\n{$img->donnees}\nendstream";
+            $xobjets .= "/{$cle} {$numero} 0 R ";
+            $numero++;
+        }
+        $ressourcesImages = $xobjets !== '' ? " /XObject << {$xobjets}>>" : '';
         foreach ($this->pages as $p) {
+
             $contenu = $p['fond'].$p['flux'];
             $filtre = '';
             if (function_exists('gzcompress')) {
                 $contenu = gzcompress($contenu, 6);
                 $filtre = ' /Filter /FlateDecode';
             }
-            $objets[$numero] = "<< /Type /Page /Parent 2 0 R /MediaBox {$boite} /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> "
+            $objets[$numero] = "<< /Type /Page /Parent 2 0 R /MediaBox {$boite} /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{$ressourcesImages} >> "
                 .'/Contents '.($numero + 1).' 0 R >>';
             $objets[$numero + 1] = '<< /Length '.strlen($contenu).$filtre." >>\nstream\n{$contenu}\nendstream";
             $enfants[] = "{$numero} 0 R";
@@ -276,6 +349,18 @@ final class Pdf
             $this->nouvellePage();
         }
         $this->pages[$this->courante]['flux'] .= $operation."\n";
+    }
+
+    /** « #1E3A8A » → « 0.118 0.227 0.541 rg » (RG pour les traits). Couleur invalide : noir. */
+    private static function rgb(string $hex, string $operateur): string
+    {
+        $hex = ltrim(trim($hex), '#');
+        if (! preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
+            $hex = '000000';
+        }
+
+        return sprintf('%.3F %.3F %.3F %s', hexdec(substr($hex, 0, 2)) / 255, hexdec(substr($hex, 2, 2)) / 255,
+            hexdec(substr($hex, 4, 2)) / 255, $operateur);
     }
 
     private static function echapper(string $texte): string

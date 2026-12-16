@@ -21,7 +21,9 @@ final class Feuille
     public float $y = 0;
 
     /**
-     * @param  array{societe?: string, service?: string, adresse?: string, pied?: string}  $entete
+     * @param  array{societe?: string, service?: string, adresse?: string, contact?: string, pied?: string, pied_2?: string,
+     *     couleur?: string|null, logo?: Image|null, qr?: string|null}  $entete  réglages des documents (Paramétrage → Documents) ;
+     *     « qr » : adresse ouverte en scannant le document (sa page dans l'application)
      */
     public function __construct(
         private readonly array $entete,
@@ -54,23 +56,47 @@ final class Feuille
         $droite = $pdf->largeur - self::MARGE;
         $l = $this->largeurUtile();
 
-        $pdf->texte($x, self::MARGE, $this->entete['societe'] ?? '', 13, true, 'G', $l * 0.55);
+        $couleur = $this->entete['couleur'] ?? null;
+        $logo = $this->entete['logo'] ?? null;
+        $qr = $this->entete['qr'] ?? null;
+
+        // À gauche : logo puis société, service, adresse, contact
+        $xTexte = $x;
+        if ($logo instanceof Image) {
+            [$lLogo, $hLogo] = $logo->ajuster(40, 21);
+            $pdf->image($x, self::MARGE, $lLogo, $hLogo, $logo);
+            $xTexte = $x + $lLogo + 4;
+        }
+        $largeurGauche = $x + $l * 0.52 - $xTexte;
+        // Nom de la société : réduit jusqu'à 9 pt pour tenir sur la ligne, coupé seulement au-delà
+        $societe = $this->entete['societe'] ?? '';
+        $tailleSociete = 13.0;
+        while ($tailleSociete > 9 && $pdf->largeurTexte($societe, $tailleSociete, true) > $largeurGauche) {
+            $tailleSociete -= 0.5;
+        }
+        $pdf->texte($xTexte, self::MARGE, $societe, $tailleSociete, true, 'G', $largeurGauche, 0, $couleur);
         $y = self::MARGE + 6;
-        foreach (['service' => [8.5, false], 'adresse' => [7.5, false]] as $cle => [$taille, $gras]) {
-            foreach ($pdf->couper($this->entete[$cle] ?? '', $l * 0.5, $taille, $gras) as $ligne) {
-                if ($ligne !== '') {
-                    $pdf->texte($x, $y, $ligne, $taille, $gras, 'G', $l * 0.5, 0.25);
+        foreach (['service' => [8.5, false], 'adresse' => [7.5, false], 'contact' => [7.5, false]] as $cle => [$taille, $gras]) {
+            foreach ($pdf->couper($this->entete[$cle] ?? '', $largeurGauche, $taille, $gras) as $ligne) {
+                if ($ligne !== '' && $y < self::MARGE + 23) {
+                    $pdf->texte($xTexte, $y, $ligne, $taille, $gras, 'G', $largeurGauche, 0.25);
                     $y += Pdf::interligne($taille);
                 }
             }
         }
 
-        $pdf->texte($droite - $l * 0.5, self::MARGE, $this->titre, 13, true, 'D', $l * 0.5);
-        if ($this->numero !== '') {
-            $pdf->texte($droite - $l * 0.5, self::MARGE + 6.5, 'N° '.$this->numero, 10.5, true, 'D', $l * 0.5);
-            $pdf->codeBarres($droite - 62, self::MARGE + 12, 62, 9, $this->numero);
+        // À droite : code QR (s'il est activé), titre, numéro et son code-barres
+        $finDroite = $droite;
+        if ($qr !== null && $qr !== '' && $pdf->qr($droite - 21, self::MARGE, 21, $qr)) {
+            $finDroite = $droite - 24;
         }
-        $pdf->ligne($x, self::MARGE + 25, $droite, self::MARGE + 25, 0.4);
+        $largeurDroite = $finDroite - ($x + $l * 0.52);
+        $pdf->texte($finDroite - $largeurDroite, self::MARGE, $this->titre, 13, true, 'D', $largeurDroite, 0, $couleur);
+        if ($this->numero !== '') {
+            $pdf->texte($finDroite - $largeurDroite, self::MARGE + 6.5, 'N° '.$this->numero, 10.5, true, 'D', $largeurDroite);
+            $pdf->codeBarres($finDroite - min(58, $largeurDroite), self::MARGE + 12, min(58, $largeurDroite), 9, $this->numero);
+        }
+        $pdf->ligne($x, self::MARGE + 25, $droite, self::MARGE + 25, $couleur !== null ? 0.7 : 0.4, 0, $couleur);
         $this->y = self::MARGE + 29;
     }
 
@@ -337,11 +363,14 @@ final class Feuille
             if ($this->filigrane !== null && $this->filigrane !== '') {
                 $this->pdf->filigrane($this->filigrane, mb_strlen($this->filigrane) > 9 ? 64 : 84);
             }
-            $this->pdf->ligne(self::MARGE, $y - 1.5, self::MARGE + $l, $y - 1.5, 0.2, 0.5);
+            $this->pdf->ligne(self::MARGE, $y - 1.5, self::MARGE + $l, $y - 1.5, 0.2, 0.5, $this->entete['couleur'] ?? null);
             $imprime = trim('Imprimé le '.$this->imprimeLe.($this->imprimePar !== '' ? ' par '.$this->imprimePar : ''));
             $this->pdf->texte(self::MARGE, $y, $imprime, 6.8, false, 'G', $l * 0.38, 0.35);
             $this->pdf->texte(self::MARGE + $l * 0.38, $y, $this->entete['pied'] ?? '', 6.8, false, 'C', $l * 0.44, 0.35);
             $this->pdf->texte(self::MARGE + $l * 0.82, $y, "Page {$p} / {$total}", 6.8, true, 'D', $l * 0.18, 0.2);
+            if (($this->entete['pied_2'] ?? '') !== '') {
+                $this->pdf->texte(self::MARGE, $y + 3.4, $this->entete['pied_2'], 6.3, false, 'C', $l, 0.4);
+            }
         }
 
         return $this->pdf->rendu();

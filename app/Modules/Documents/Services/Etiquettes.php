@@ -20,11 +20,20 @@ use Illuminate\Support\Facades\DB;
  * - matériel d'un bon d'entrée : une étiquette par numéro de série (code-barres = numéro de série),
  *   ou par ligne (référence, lot et péremption) pour les autres articles.
  *
+ * Option (Paramétrage → Documents) : un code QR sur les étiquettes d'articles et de cartons, qui ouvre la fiche de l'article
+ * avec l'appareil photo d'un téléphone (et dans l'application).
+ *
  * $decalage : nombre d'étiquettes déjà utilisées en haut de la planche (on commence plus loin, pour finir une planche entamée).
  */
 class Etiquettes
 {
-    public function __construct(private readonly Consultation $consultation) {}
+    public function __construct(private readonly Consultation $consultation, private readonly ReglagesDocuments $reglages) {}
+
+    /** Adresse de la fiche article pour le code QR de l'étiquette, si l'option est activée. */
+    private function qrArticle(string $articleId): ?string
+    {
+        return $this->reglages->etiquettesAvecQr() ? $this->reglages->lien("/articles/{$articleId}") : null;
+    }
 
     /** @return array{nom: string, contenu: string} */
     public function articles(Connecte $c, array $articleIds, int $copies = 1, int $decalage = 0, bool $cadre = false): array
@@ -39,7 +48,8 @@ class Etiquettes
         foreach ($articles as $a) {
             for ($i = 0; $i < $copies; $i++) {
                 $etiquettes[] = ['code' => $a->reference, 'titre' => $a->designation, 'texte' => $a->reference,
-                    'bas' => trim(implode(' ', array_filter([$a->marque, $a->modele]))), 'droite' => "Unité : {$a->unite}"];
+                    'bas' => trim(implode(' ', array_filter([$a->marque, $a->modele]))), 'droite' => "Unité : {$a->unite}",
+                    'qr' => $this->qrArticle($a->id)];
             }
         }
 
@@ -61,7 +71,7 @@ class Etiquettes
             $texte = $k->code.' de '.Quantites::texte(Quantites::milliemes($k->quantite)).' '.$k->unite;
             for ($i = 0; $i < $copies; $i++) {
                 $etiquettes[] = ['code' => Conditionnements::codeEtiquette($k, $k->reference), 'titre' => $k->designation, 'texte' => $texte,
-                    'bas' => $k->reference, 'droite' => $k->libelle ?? ''];
+                    'bas' => $k->reference, 'droite' => $k->libelle ?? '', 'qr' => $this->qrArticle($k->article_id)];
             }
         }
 
@@ -153,6 +163,14 @@ class Etiquettes
             $pdf->rectangle($x, $y, $l, $h, null, true, 0.1);
         }
         $m = 3.0;
+        // Code QR à gauche (option) : le reste de l'étiquette se décale à droite
+        if (($e['qr'] ?? null) !== null) {
+            $cote = min($h - 2 * $m, $l * 0.36);
+            if ($pdf->qr($x + $m, $y + ($h - $cote) / 2, $cote, $e['qr'])) {
+                $x += $cote + 2;
+                $l -= $cote + 2;
+            }
+        }
         $utile = $l - 2 * $m;
         $yy = $y + $m;
         if (($e['grand'] ?? '') !== '') {

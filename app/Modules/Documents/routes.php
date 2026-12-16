@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Documents\Http\Controllers\DocumentsController;
+use App\Modules\Documents\Http\Controllers\ReglagesDocumentsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,4 +34,14 @@ Route::middleware('connecte')->prefix('documents')->group(function () {
         Route::get('conditionnements', [DocumentsController::class, 'etiquettesConditionnements']);
         Route::get('bons/{piece}', [DocumentsController::class, 'etiquettesBon'])->whereUuid('piece');
     });
+});
+
+// Personnalisation des documents (Paramétrage → Documents) : logo, en-tête, pieds de page, couleur, code QR, signatures
+Route::middleware(['connecte', 'permission:admin.documents.personnaliser'])->prefix('documents/reglages')->group(function () {
+    Route::get('', [ReglagesDocumentsController::class, 'lire']);
+    Route::put('', [ReglagesDocumentsController::class, 'enregistrer']);
+    Route::post('logo', [ReglagesDocumentsController::class, 'envoyerLogo']);
+    Route::delete('logo', [ReglagesDocumentsController::class, 'supprimerLogo']);
+    Route::get('logo', [ReglagesDocumentsController::class, 'logo']);
+    Route::get('apercu/{modele}', [ReglagesDocumentsController::class, 'apercu'])->where('modele', '[a-z_]+');
 });

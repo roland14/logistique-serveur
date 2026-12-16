@@ -38,6 +38,7 @@ class Documents
         private readonly Demandes $demandes,
         private readonly Retours $retours,
         private readonly Consultations $consultations,
+        private readonly ReglagesDocuments $reglages,
     ) {}
 
     // ------------------------------------------------------------------ bons du stock
@@ -50,7 +51,13 @@ class Documents
         $valeurs ??= in_array($type, ['BE', 'AJ'], true);
         $annule = $b['statut'] === 'ANNULE';
         $filigrane = $annule ? 'ANNULÉ' : ($this->tracer($c, 'piece', $b['id'], $b['numero'], true) > 0 ? 'DUPLICATA' : null);
-        $f = $this->feuille($c, Piece::TYPES[$type] ?? 'Bon', $b['numero'], $filigrane);
+        $modele = match ($type) {
+            'BE' => 'bon_entree',
+            'BS' => 'bon_sortie',
+            'BT', 'BR' => 'transfert',
+            default => 'bon_stock',
+        };
+        $f = $this->feuille($c, $modele, Piece::TYPES[$type] ?? 'Bon', $b['numero'], $filigrane, "/stock/bons/{$pieceId}");
 
         $transfert = in_array($type, ['BT', 'BR'], true) ? self::transfert($b['id']) : null;
         $f->infos([
@@ -106,15 +113,16 @@ class Documents
         }
         $f->tableau($colonnes, $lignes, $valeurs ? ['Valeur totale', [count($colonnes) - 1 => Format::montant($total)]] : null);
         $f->paragraphe('Commentaire', $b['commentaire']);
+        $this->texteBas($f, $modele);
 
-        $f->signatures(match ($type) {
+        $f->signatures($this->reglages->signatures($modele, match ($type) {
             'BE' => [['Magasinier', $b['cree_par']], ['Livreur', null], ['Visa du chef magasin', null]],
             'BS' => [['Magasinier', $b['cree_par']], ['Bénéficiaire', $b['beneficiaire'] ?: $b['demandeur']], ['Visa du responsable', null]],
             'BT' => [['Expéditeur', $b['cree_par']], ['Transporteur', $transfert?->chauffeur ?: $transfert?->transporteur], ['Réceptionnaire', null]],
             'BR' => [['Réceptionnaire', $b['cree_par']], ['Transporteur', $transfert?->chauffeur ?: $transfert?->transporteur]],
             'DP' => [['Magasinier', $b['cree_par']], ['Visa du chef magasin', null]],
             default => [['Établi par', $b['cree_par']], ['Approuvé par', null]],
-        });
+        }));
 
         return ['nom' => "{$b['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -135,7 +143,7 @@ class Documents
         if ($filigrane === null && $deja > 0) {
             $filigrane = 'DUPLICATA';
         }
-        $f = $this->feuille($c, 'Bon de commande', $cmd['numero'], $filigrane);
+        $f = $this->feuille($c, 'bon_commande', 'Bon de commande', $cmd['numero'], $filigrane, "/achats/commandes/{$commandeId}");
 
         $four = DB::table('achats.fournisseurs')->where('id', $cmd['fournisseur_id'])->first();
         $site = DB::table('socle.sites')->where('id', $cmd['site_id'])->first();
@@ -174,13 +182,14 @@ class Documents
         $f->paragraphe('Arrêté le présent bon de commande à la somme de',
             ucfirst(Lettres::montant($cmd['montant'], $devise)).' ('.Format::montant($cmd['montant'], $devise)." {$devise}).", 9);
         $f->paragraphe('Observations', $cmd['commentaire']);
-        $f->paragraphe('Conditions', 'Le numéro de ce bon de commande doit figurer sur le bon de livraison et sur la facture. '
+        $f->paragraphe('Conditions', $this->reglages->texteBas('bon_commande')
+            ?? 'Le numéro de ce bon de commande doit figurer sur le bon de livraison et sur la facture. '
             .'Toute livraison non conforme à la commande pourra être refusée.', 7.5);
-        $f->signatures([
+        $f->signatures($this->reglages->signatures('bon_commande', [
             ['Établi par', $cmd['saisie_par']],
             ['Validé par', $cmd['validee_par'] ? $cmd['validee_par'].' — le '.Format::date($cmd['validee_le']) : null],
             ['Accusé de réception du fournisseur', null],
-        ]);
+        ]));
 
         return ['nom' => "{$cmd['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -193,7 +202,7 @@ class Documents
         $e = $this->expeditions->detail($c, $expeditionId);
         $annulee = $e['statut'] === 'ANNULEE';
         $filigrane = $annulee ? 'ANNULÉ' : ($this->tracer($c, 'expedition', $e['id'], $e['numero'], true) > 0 ? 'DUPLICATA' : null);
-        $f = $this->feuille($c, 'Bordereau de livraison', $e['numero'], $filigrane);
+        $f = $this->feuille($c, 'bordereau', 'Bordereau de livraison', $e['numero'], $filigrane, "/transport/{$expeditionId}");
 
         $site = DB::table('socle.sites')->where('id', $e['site_id'])->first();
         $f->cadres([
@@ -238,7 +247,9 @@ class Documents
         if ($e['statut'] !== 'LIVREE') {
             $f->zoneLibre('Réserves du destinataire (colis manquants, abîmés…)');
         }
-        $f->signatures([['Expéditeur (magasin)', null], ['Chauffeur', $e['chauffeur']], ['Destinataire', $e['receptionnaire']]]);
+        $this->texteBas($f, 'bordereau');
+        $f->signatures($this->reglages->signatures('bordereau',
+            [['Expéditeur (magasin)', null], ['Chauffeur', $e['chauffeur']], ['Destinataire', $e['receptionnaire']]]));
 
         return ['nom' => "{$e['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -262,7 +273,8 @@ class Documents
             'ANNULE' => 'ANNULÉ',
             default => null,
         };
-        $f = $this->feuille($c, $ecarts ? 'État des écarts d\'inventaire' : 'Feuille d\'inventaire', $inv['numero'], $filigrane);
+        $f = $this->feuille($c, 'inventaire', $ecarts ? 'État des écarts d\'inventaire' : 'Feuille d\'inventaire', $inv['numero'], $filigrane,
+            "/inventaires/{$inventaireId}");
         $f->infos([
             'Site' => self::site($inv['site_id']),
             'Date' => Format::date($inv['date_inventaire']),
@@ -289,6 +301,7 @@ class Documents
                 ['titre' => 'Compté', 'largeur' => 16, 'align' => 'D'],
                 ['titre' => 'Écart', 'largeur' => 18, 'align' => 'D'],
             ], $lignes);
+            $this->texteBas($f, 'inventaire');
             $f->signatures([['Chef magasin', null], ['Responsable logistique', $inv['valide_par']]]);
         } else {
             $lignes = array_map(fn ($l, $i) => [(string) ($i + 1), $l['emplacement'], $l['reference'],
@@ -306,7 +319,8 @@ class Documents
                 .'pas sur cette feuille : ajoutez-les en bas avec leur référence. Pour les articles suivis par numéro de série, relevez '
                 .'chaque numéro. N\'écrivez rien d\'autre que ce que vous voyez.', 7.5);
             $f->zoneLibre('Articles trouvés hors feuille (emplacement, référence, quantité, numéros de série)', 30);
-            $f->signatures([['Compteur', null], ['Contrôleur', null]]);
+            $this->texteBas($f, 'inventaire');
+            $f->signatures($this->reglages->signatures('inventaire', [['Compteur', null], ['Contrôleur', null]]));
         }
 
         return ['nom' => $inv['numero'].($ecarts ? '-ecarts' : '').'.pdf', 'contenu' => $f->rendu()];
@@ -323,7 +337,7 @@ class Documents
             'ANNULEE' => 'ANNULÉE',
             default => null,
         };
-        $f = $this->feuille($c, 'Demande de matériel', $d['numero'], $filigrane);
+        $f = $this->feuille($c, 'demande', 'Demande de matériel', $d['numero'], $filigrane, "/demandes/{$demandeId}");
         $f->infos([
             'Site' => self::site($d['site_id']),
             'Date' => Format::date($d['date_demande']),
@@ -354,7 +368,8 @@ class Documents
         }
         $f->paragraphe('Commentaire', $d['commentaire']);
         $f->paragraphe('Décision', $d['commentaire_traitement']);
-        $f->signatures([['Demandeur', $d['demandeur']], ['Chef de service', null], ['Logistique', $d['traitee_par']]]);
+        $this->texteBas($f, 'demande');
+        $f->signatures($this->reglages->signatures('demande', [['Demandeur', $d['demandeur']], ['Chef de service', null], ['Logistique', $d['traitee_par']]]));
 
         return ['nom' => "{$d['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -367,7 +382,7 @@ class Documents
         $r = $this->retours->detail($c, $retourId);
         $filigrane = $r['bon_sortie_annule'] ? 'ANNULÉ'
             : ($this->tracer($c, 'retour', $r['id'], $r['numero'], true) > 0 ? 'DUPLICATA' : null);
-        $f = $this->feuille($c, 'Bon de retour fournisseur', $r['numero'], $filigrane);
+        $f = $this->feuille($c, 'retour', 'Bon de retour fournisseur', $r['numero'], $filigrane, "/achats/retours/{$retourId}");
         $four = DB::table('achats.fournisseurs')->where('id', $r['fournisseur_id'])->first();
         $site = DB::table('socle.sites')->where('id', $r['site_id'])->first();
         $f->cadres([
@@ -395,7 +410,8 @@ class Documents
         $f->paragraphe('Description du problème', $r['description']);
         $f->paragraphe('Suite attendue', 'Merci de nous adresser un avoir, ou de remplacer ou réparer le matériel, en citant le numéro '
             ."{$r['numero']}.", 8);
-        $f->signatures([['Magasinier', $r['saisi_par']], ['Transporteur', null], ['Réception par le fournisseur', null]]);
+        $this->texteBas($f, 'retour');
+        $f->signatures($this->reglages->signatures('retour', [['Magasinier', $r['saisi_par']], ['Transporteur', null], ['Réception par le fournisseur', null]]));
 
         return ['nom' => "{$r['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -405,7 +421,8 @@ class Documents
     {
         $cf = $this->consultations->detail($c, $consultationId);
         $cmp = $cf['comparaison'];
-        $f = new Feuille(config('documents.entete', []), 'Comparaison des offres', $cf['numero'], 'L',
+        $f = new Feuille($this->reglages->entete('consultation', "/achats/consultations/{$consultationId}"),
+            $this->reglages->titre('consultation', 'Comparaison des offres'), $cf['numero'], 'L',
             $cf['statut'] === 'ANNULEE' ? 'ANNULÉ' : null, Format::dateHeure(), self::nom($c->id()));
         $f->infos([
             'Site' => self::site($cf['site_id']),
@@ -453,16 +470,25 @@ class Documents
         $f->paragraphe('Motif du choix', $cf['motif_choix']);
         $f->paragraphe('Lecture', '* : meilleur prix de la ligne. L\'offre « moins cher complet » chiffre toutes les lignes, est encore valable '
             .'et a le total le plus bas (en francs CFA d\'abord). Retenir une autre offre demande un motif écrit.', 7.5);
-        $f->signatures([['Acheteur', $cf['saisie_par']], ['Responsable logistique', null], ['Direction', null]]);
+        $this->texteBas($f, 'consultation');
+        $f->signatures($this->reglages->signatures('consultation', [['Acheteur', $cf['saisie_par']], ['Responsable logistique', null], ['Direction', null]]));
 
         return ['nom' => "{$cf['numero']}-comparaison.pdf", 'contenu' => $f->rendu()];
     }
 
     // ------------------------------------------------------------------ outils
 
-    private function feuille(Connecte $c, string $titre, string $numero, ?string $filigrane): Feuille
+    /** Feuille d'un document, avec les réglages de Paramétrage → Documents ; $chemin : sa page dans l'application (code QR). */
+    private function feuille(Connecte $c, string $modele, string $titre, string $numero, ?string $filigrane, ?string $chemin = null): Feuille
     {
-        return new Feuille(config('documents.entete', []), $titre, $numero, 'P', $filigrane, Format::dateHeure(), self::nom($c->id()));
+        return new Feuille($this->reglages->entete($modele, $chemin), $this->reglages->titre($modele, $titre), $numero, 'P', $filigrane,
+            Format::dateHeure(), self::nom($c->id()));
+    }
+
+    /** Texte libre réglé pour ce modèle (mentions, conditions…), juste avant les signatures. */
+    private function texteBas(Feuille $f, string $modele): void
+    {
+        $f->paragraphe('Mentions', $this->reglages->texteBas($modele), 7.5);
     }
 
     /**
