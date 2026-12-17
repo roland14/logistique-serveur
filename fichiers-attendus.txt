@@ -6,6 +6,7 @@ app/Commun/Pdf/Pdf.php
 app/Commun/Pdf/QrCode.php
 app/Modules/Accueil/Services/Perimetre.php
 app/Modules/Achats/Services/Commandes.php
+app/Modules/Achats/Services/SuiviReception.php
 app/Modules/Administration/Http/Controllers/SuppressionsController.php
 app/Modules/Administration/Permissions.php
 app/Modules/Administration/Services/Suppressions.php
@@ -44,6 +45,7 @@ app/Modules/Stock/Http/Controllers/BonsController.php
 app/Modules/Stock/Http/Controllers/TransfertsController.php
 app/Modules/Stock/Http/Requests/ExpeditionRequest.php
 app/Modules/Stock/Models/Piece.php
+app/Modules/Stock/Services/Consultation.php
 app/Modules/Stock/Services/Mouvements.php
 app/Modules/Stock/Services/RetoursSortie.php
 app/Modules/Stock/Services/Seuils.php
@@ -63,6 +65,7 @@ database/migrations/2026_12_19_100000_prets_rendu_par.php
 database/migrations/2026_12_20_100000_transport_externe.php
 fichiers-attendus.txt
 render.yaml
+tests/Feature/Achats/BonEntreeCommandeTest.php
 tests/Feature/Administration/SuppressionsTest.php
 tests/Feature/Catalogue/ClasserArticlesTest.php
 tests/Feature/Documents/PageConnexionTest.php

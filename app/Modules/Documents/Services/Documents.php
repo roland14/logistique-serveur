@@ -91,33 +91,11 @@ class Documents
             'Saisi par' => $b['cree_par'],
         ]);
 
-        $signe = in_array($type, ['AJ', 'DP', 'AN'], true);
-        $colonnes = [
-            ['titre' => 'N°', 'largeur' => 8, 'align' => 'D'],
-            ['titre' => 'Référence', 'largeur' => 28],
-            ['titre' => 'Désignation'],
-            ['titre' => 'Emplacement', 'largeur' => 24],
-            ['titre' => 'Unité', 'largeur' => 12, 'align' => 'C'],
-            ['titre' => $signe ? 'Quantité (+ entrée, - sortie)' : 'Quantité', 'largeur' => $signe ? 24 : 18, 'align' => 'D'],
-        ];
-        if ($valeurs) {
-            $colonnes[] = ['titre' => 'Coût unitaire', 'largeur' => 20, 'align' => 'D'];
-            $colonnes[] = ['titre' => 'Valeur (XAF)', 'largeur' => 24, 'align' => 'D'];
+        if ($type === 'BE' && ($suivi = $b['suivi_commande'] ?? null) !== null) {
+            $this->tableauReceptionCommande($f, $b, $suivi, $valeurs);
+        } else {
+            $this->tableauBon($f, $b, $type, $valeurs);
         }
-        $lignes = [];
-        $total = 0.0;
-        foreach ($b['lignes'] as $l) {
-            $q = $l['quantite'] * ($signe ? $l['sens'] : 1);
-            $ligne = [(string) $l['ligne'], $l['reference'], [$l['designation'], self::detailSuivi($l)], $l['emplacement'], $l['unite'],
-                Format::quantite($q, $signe)];
-            if ($valeurs) {
-                $ligne[] = Format::montant($l['cout_unitaire']);
-                $ligne[] = Format::montant($l['valeur'] === null ? null : $l['valeur'] * ($signe ? $l['sens'] : 1));
-                $total += (float) $l['valeur'] * ($signe ? $l['sens'] : 1);
-            }
-            $lignes[] = $ligne;
-        }
-        $f->tableau($colonnes, $lignes, $valeurs ? ['Valeur totale', [count($colonnes) - 1 => Format::montant($total)]] : null);
         $f->paragraphe('Commentaire', $b['commentaire']);
         $this->texteBas($f, $modele);
 
@@ -527,6 +505,95 @@ class Documents
         $s = DB::table('socle.sites')->where('id', $siteId)->first(['code', 'nom']);
 
         return $s ? "{$s->code} — {$s->nom}" : '';
+    }
+
+    /** Lignes d'un bon : référence, désignation, emplacement, unité, quantité (et valeurs). */
+    private function tableauBon(Feuille $f, array $b, string $type, bool $valeurs): void
+    {
+        $signe = in_array($type, ['AJ', 'DP', 'AN'], true);
+        $colonnes = [
+            ['titre' => 'N°', 'largeur' => 8, 'align' => 'D'],
+            ['titre' => 'Référence', 'largeur' => 28],
+            ['titre' => 'Désignation'],
+            ['titre' => 'Emplacement', 'largeur' => 24],
+            ['titre' => 'Unité', 'largeur' => 12, 'align' => 'C'],
+            ['titre' => $signe ? 'Quantité (+ entrée, - sortie)' : 'Quantité', 'largeur' => $signe ? 24 : 18, 'align' => 'D'],
+        ];
+        if ($valeurs) {
+            $colonnes[] = ['titre' => 'Coût unitaire', 'largeur' => 20, 'align' => 'D'];
+            $colonnes[] = ['titre' => 'Valeur (XAF)', 'largeur' => 24, 'align' => 'D'];
+        }
+        $lignes = [];
+        $total = 0.0;
+        foreach ($b['lignes'] as $l) {
+            $q = $l['quantite'] * ($signe ? $l['sens'] : 1);
+            $ligne = [(string) $l['ligne'], $l['reference'], [$l['designation'], self::detailSuivi($l)], $l['emplacement'], $l['unite'],
+                Format::quantite($q, $signe)];
+            if ($valeurs) {
+                $ligne[] = Format::montant($l['cout_unitaire']);
+                $ligne[] = Format::montant($l['valeur'] === null ? null : $l['valeur'] * ($signe ? $l['sens'] : 1));
+                $total += (float) $l['valeur'] * ($signe ? $l['sens'] : 1);
+            }
+            $lignes[] = $ligne;
+        }
+        $f->tableau($colonnes, $lignes, $valeurs ? ['Valeur totale', [count($colonnes) - 1 => Format::montant($total)]] : null);
+    }
+
+    /**
+     * Bon d'entrée issu d'une commande : une ligne par article avec la quantité commandée, déjà reçue (bons précédents),
+     * reçue par ce bon et restant à recevoir. L'emplacement, les lots et les numéros de série passent sous la désignation.
+     */
+    private function tableauReceptionCommande(Feuille $f, array $b, array $suivi, bool $valeurs): void
+    {
+        $parArticle = [];
+        foreach ($b['lignes'] as $l) {
+            $a = $parArticle[$l['article_id']] ?? ['reference' => $l['reference'], 'designation' => $l['designation'], 'unite' => $l['unite'],
+                'quantite' => 0.0, 'valeur' => null, 'emplacements' => [], 'details' => []];
+            $a['quantite'] += $l['quantite'];
+            $a['valeur'] = $l['valeur'] === null ? $a['valeur'] : (float) $a['valeur'] + $l['valeur'];
+            $a['emplacements'][$l['emplacement']] = true;
+            if (($d = self::detailSuivi($l)) !== null) {
+                $a['details'][] = $d;
+            }
+            $parArticle[$l['article_id']] = $a;
+        }
+        $commande = [];
+        foreach ($suivi['lignes'] as $s) {
+            $commande[$s['article_id']] = $s;
+        }
+
+        $colonnes = [
+            ['titre' => 'N°', 'largeur' => 7, 'align' => 'D'],
+            ['titre' => 'Référence', 'largeur' => 26],
+            ['titre' => 'Désignation'],
+            ['titre' => 'Unité', 'largeur' => 10, 'align' => 'C'],
+            ['titre' => 'Commandé', 'largeur' => 19, 'align' => 'D'],
+            ['titre' => 'Déjà reçu', 'largeur' => 17, 'align' => 'D'],
+            ['titre' => 'Reçu', 'largeur' => 15, 'align' => 'D'],
+            ['titre' => 'Reste à recevoir', 'largeur' => 18, 'align' => 'D'],
+        ];
+        if ($valeurs) {
+            $colonnes[] = ['titre' => 'Valeur (XAF)', 'largeur' => 22, 'align' => 'D'];
+        }
+        $lignes = [];
+        $total = 0.0;
+        $n = 0;
+        foreach ($parArticle as $articleId => $a) {
+            $s = $commande[$articleId] ?? null;
+            $detail = implode("\n", ['Emplacement '.implode(', ', array_keys($a['emplacements'])), ...$a['details']]);
+            $ligne = [(string) ++$n, $a['reference'], [$a['designation'], $detail], $a['unite'],
+                $s ? Format::quantite($s['commande']) : '', $s ? Format::quantite($s['deja_recu']) : '',
+                Format::quantite($a['quantite']), $s ? Format::quantite($s['reste']) : ''];
+            if ($valeurs) {
+                $ligne[] = Format::montant($a['valeur']);
+                $total += (float) $a['valeur'];
+            }
+            $lignes[] = $ligne;
+        }
+        $f->tableau($colonnes, $lignes, $valeurs ? ['Valeur totale', [count($colonnes) - 1 => Format::montant($total)]] : null);
+        $f->paragraphe('Bon de commande '.$suivi['commande'], $suivi['solde']
+            ? 'Commande soldée : toutes les quantités commandées sont reçues.'
+            : 'Livraison partielle : le reste à recevoir est attendu lors d\'une prochaine livraison.');
     }
 
     /** « Véhicule » et « n° de suivi » nommés selon le mode : n° de vol et LTA pour l'aérien, car et bordereau pour la route. */

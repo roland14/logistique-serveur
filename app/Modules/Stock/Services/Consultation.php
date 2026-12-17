@@ -2,6 +2,7 @@
 
 namespace App\Modules\Stock\Services;
 
+use App\Modules\Achats\Services\SuiviReception;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
 use App\Modules\Catalogue\Models\Article;
@@ -383,6 +384,8 @@ class Consultation
             'motif' => $p->motif,
             'motif_annulation' => $p->motif_annulation,
             'lignes' => $lignes,
+            // Bon d'entrée issu d'une commande : commandé, déjà reçu, reçu par ce bon, reste à recevoir
+            'suivi_commande' => $p->type_piece === 'BE' ? SuiviReception::pourBon($p->id) : null,
             'historique' => self::historique('piece', $p->id),
         ];
     }
