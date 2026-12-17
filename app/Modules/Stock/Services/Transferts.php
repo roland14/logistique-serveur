@@ -2,11 +2,13 @@
 
 namespace App\Modules\Stock\Services;
 
+use App\Commun\Dates;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
 use App\Modules\Catalogue\Models\Article;
 use App\Modules\Catalogue\Models\Unite;
 use App\Modules\Socle\Securite\Connecte;
+use App\Modules\Transport\Services\Acheminement;
 use App\Modules\Socle\Services\Journal;
 use App\Modules\Stock\Models\LigneTransfert;
 use App\Modules\Stock\Models\Piece;
@@ -40,6 +42,7 @@ class Transferts
         $depart = Emplacements::siteActif($departId);
         $arrivee = Emplacements::siteActif($arriveeId);
         $jour = Mouvements::controlerDate($d['date_expedition'] ?? null);
+        $transport = Acheminement::controler($d, $jour);
 
         $lignes = [];
         foreach ($d['lignes'] as $l) {
@@ -51,7 +54,7 @@ class Transferts
         }
         Reservations::controlerLignes($c, $depart, $lignes, null, (bool) ($d['ignorer_reservations'] ?? false));
 
-        return DB::transaction(function () use ($c, $d, $depart, $arrivee, $jour, $lignes) {
+        return DB::transaction(function () use ($c, $d, $depart, $arrivee, $jour, $lignes, $transport) {
             $p = Mouvements::nouvellePiece($c, 'BT', $depart, $jour, [
                 'nature' => 'TRANSFERT_SORTIE',
                 'beneficiaire' => "Transfert vers {$arrivee->code}",
@@ -73,9 +76,7 @@ class Transferts
                 'site_arrivee_id' => $arrivee->id,
                 'statut' => 'EN_TRANSIT',
                 'date_expedition' => $jour->toDateString(),
-                'transporteur' => Texte::nettoyer($d['transporteur'] ?? null),
-                'vehicule' => Texte::nettoyer($d['vehicule'] ?? null),
-                'chauffeur' => Texte::nettoyer($d['chauffeur'] ?? null),
+                ...$transport,
                 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null),
                 'piece_expedition_id' => $p->id,
                 'expedie_par' => $c->id(),
@@ -88,7 +89,9 @@ class Transferts
                     'lot_id' => $lotId !== '' ? $lotId : null, 'quantite_expediee' => Quantites::versBase($q)]);
             }
             $this->journal->ecrire($c->id(), 'EXPEDITION', 'transfert', $t->id,
-                apres: ['numero' => $t->numero, 'depart' => $depart->code, 'arrivee' => $arrivee->code, 'nb_lignes' => $i]);
+                apres: ['numero' => $t->numero, 'depart' => $depart->code, 'arrivee' => $arrivee->code, 'nb_lignes' => $i,
+                    'transport' => Acheminement::MODES[$transport['mode_transport']], 'transporteur' => $transport['transporteur'],
+                    'numero_suivi' => $transport['numero_suivi']]);
 
             return $t;
         });
@@ -251,7 +254,7 @@ class Transferts
                 DB::raw('(select count(*) from stock.transfert_lignes l where l.transfert_id = t.id) as nb_lignes'));
     }
 
-    /** ?statut=&site_id=&sens=entrant|sortant */
+    /** ?statut=&site_id=&sens=entrant|sortant&mode_transport=&recherche= (numéro, transporteur, n° de bordereau / LTA) */
     public function lister(Connecte $c, array $f): Builder
     {
         $q = self::requete();
@@ -261,6 +264,14 @@ class Transferts
         }
         if ($statut = $f['statut'] ?? null) {
             $q->where('t.statut', $statut);
+        }
+        if ($mode = $f['mode_transport'] ?? null) {
+            $mode === 'EXTERNE' ? $q->where('t.mode_transport', '<>', 'INTERNE') : $q->where('t.mode_transport', $mode);
+        }
+        if (($r = trim((string) ($f['recherche'] ?? ''))) !== '') {
+            $motif = '%'.addcslashes($r, '%_\\').'%';
+            $q->where(fn ($w) => $w->where('t.numero', 'ilike', $motif)->orWhere('t.transporteur', 'ilike', $motif)
+                ->orWhere('t.numero_suivi', 'ilike', $motif));
         }
         if ($site = $f['site_id'] ?? null) {
             $colonnes = match ($f['sens'] ?? null) {
@@ -294,6 +305,10 @@ class Transferts
             'transporteur' => $t->transporteur,
             'vehicule' => $t->vehicule,
             'chauffeur' => $t->chauffeur,
+            ...Acheminement::sortie($t),
+            // En transit au-delà de l'arrivée prévue : à relancer auprès du transporteur
+            'en_retard' => $t->statut === 'EN_TRANSIT' && $t->arrivee_prevue !== null
+                && substr((string) $t->arrivee_prevue, 0, 10) < Dates::aujourdhui()->toDateString(),
             'nb_lignes' => (int) $t->nb_lignes,
         ];
     }

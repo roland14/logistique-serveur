@@ -30,6 +30,9 @@ Route::pattern('inventaire', '[0-9a-fA-F-]{36}');
 
 Route::middleware('connecte')->prefix('stock')->group(function () {
 
+    // Transporteurs déjà utilisés (agences de fret, compagnies aériennes) : proposés pendant la saisie d'un transport
+    Route::get('transferts/transporteurs', [TransfertsController::class, 'transporteurs']);
+
     // ------------------------------------------------------------ consultation
     Route::middleware('permission:stock.consulter')->group(function () {
         Route::get('etat', [StockController::class, 'etat']);

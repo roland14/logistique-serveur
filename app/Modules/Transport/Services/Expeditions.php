@@ -121,22 +121,56 @@ class Expeditions
     }
 
     // ------------------------------------------------------------------ départ, livraison, échec
-    /** Départ avec une mission ouverte du parc (véhicule et chauffeur). Plusieurs expéditions par mission = une tournée. */
-    public function partir(Connecte $c, string $id, string $missionId): void
+    /**
+     * Départ. Avec nos véhicules : une mission ouverte du parc (véhicule et chauffeur ; plusieurs expéditions par mission =
+     * une tournée). Avec un prestataire (agence de fret routier, compagnie aérienne…) : le transporteur, le n° de
+     * bordereau ou de LTA, le lieu de retrait, l'arrivée prévue et les frais. Les transferts rattachés reprennent ces informations.
+     */
+    public function partir(Connecte $c, string $id, array $d): void
     {
-        DB::transaction(function () use ($c, $id, $missionId) {
+        DB::transaction(function () use ($c, $id, $d) {
             $e = $this->verrouiller($c, $id);
             self::exigerStatut($e, ['PREPAREE']);
-            $m = DB::table('parc.missions')->where('id', $missionId)->first(['id', 'numero', 'statut']);
-            if ($m === null || $m->statut !== 'OUVERTE') {
-                throw ErreurMetier::regle('MISSION_NON_OUVERTE', 'Choisissez une mission ouverte (véhicule parti avec son chauffeur).');
-            }
             if (! DB::table('transport.expedition_pieces')->where('expedition_id', $e->id)->exists() && $e->nb_colis === null) {
                 throw ErreurMetier::regle('EXPEDITION_VIDE', 'Rattachez au moins un bon, ou indiquez le nombre de colis.');
             }
-            DB::table('transport.expeditions')->where('id', $e->id)->update(['statut' => 'EN_ROUTE', 'mission_id' => $m->id,
-                'parti_le' => now(), 'motif' => null, 'modifie_le' => now()]);
-            $this->journal->ecrire($c->id(), 'DEPART', 'expedition', $e->id, apres: ['mission' => $m->numero]);
+            $t = Acheminement::controler($d, Dates::aujourdhui());
+            $m = null;
+            if (! Acheminement::externe($t['mode_transport'])) {
+                $m = ($d['mission_id'] ?? null) ? DB::table('parc.missions as m')->leftJoin('parc.vehicules as v', 'v.id', '=', 'm.vehicule_id')
+                    ->leftJoin('parc.chauffeurs as ch', 'ch.id', '=', 'm.chauffeur_id')->where('m.id', $d['mission_id'])
+                    ->first(['m.id', 'm.numero', 'm.statut', 'v.immatriculation', 'ch.nom as chauffeur']) : null;
+                if ($m === null || $m->statut !== 'OUVERTE') {
+                    throw ErreurMetier::regle('MISSION_NON_OUVERTE', 'Choisissez une mission ouverte (véhicule parti avec son chauffeur).');
+                }
+            }
+            DB::table('transport.expeditions')->where('id', $e->id)->update([
+                'statut' => 'EN_ROUTE', 'mission_id' => $m?->id, 'parti_le' => now(), 'motif' => null, 'modifie_le' => now(),
+                'mode_transport' => $t['mode_transport'],
+                'transporteur' => $m ? null : $t['transporteur'],
+                'vehicule_externe' => $m ? null : $t['vehicule'],
+                'numero_suivi' => $t['numero_suivi'], 'frais_transport' => $t['frais_transport'],
+                'telephone_transporteur' => $m ? null : $t['telephone_transporteur'],
+                'lieu_retrait' => $t['lieu_retrait'], 'arrivee_prevue' => $t['arrivee_prevue'],
+            ]);
+
+            // Transferts (nivellements) rattachés et encore en transit : même transport
+            $transferts = DB::table('stock.transferts as tr')->join('transport.expedition_pieces as ep', 'ep.piece_id', '=', 'tr.piece_expedition_id')
+                ->where('ep.expedition_id', $e->id)->where('tr.statut', 'EN_TRANSIT')->pluck('tr.id');
+            if ($transferts->isNotEmpty()) {
+                DB::table('stock.transferts')->whereIn('id', $transferts)->update([
+                    'mode_transport' => $t['mode_transport'],
+                    'transporteur' => $m ? null : $t['transporteur'],
+                    'vehicule' => $m ? $m->immatriculation : $t['vehicule'],
+                    'chauffeur' => $m ? $m->chauffeur : $t['chauffeur'],
+                    'numero_suivi' => $t['numero_suivi'], 'telephone_transporteur' => $m ? null : $t['telephone_transporteur'],
+                    'lieu_retrait' => $t['lieu_retrait'], 'arrivee_prevue' => $t['arrivee_prevue'] ?? $e->date_prevue,
+                    'modifie_le' => now(),
+                ]);
+            }
+            $this->journal->ecrire($c->id(), 'DEPART', 'expedition', $e->id, apres: $m ? ['mission' => $m->numero]
+                : ['transport' => Acheminement::MODES[$t['mode_transport']], 'transporteur' => $t['transporteur'],
+                    'numero_suivi' => $t['numero_suivi'], 'frais' => $t['frais_transport']]);
         });
     }
 
@@ -173,7 +207,9 @@ class Expeditions
                 throw ErreurMetier::regle('DATE_PASSEE', 'La nouvelle date ne peut pas être déjà passée.');
             }
             DB::table('transport.expeditions')->where('id', $e->id)->update(['statut' => 'PREPAREE', 'date_prevue' => $date,
-                'mission_id' => null, 'parti_le' => null, 'modifie_le' => now()]);
+                'mission_id' => null, 'parti_le' => null, 'modifie_le' => now(), 'mode_transport' => null, 'transporteur' => null,
+                'vehicule_externe' => null, 'numero_suivi' => null, 'frais_transport' => null, 'telephone_transporteur' => null,
+                'lieu_retrait' => null, 'arrivee_prevue' => null]);
             $this->journal->ecrire($c->id(), 'REPLANIFICATION', 'expedition', $e->id, apres: ['date_prevue' => $date, 'echec' => $e->motif]);
         });
     }
@@ -244,7 +280,7 @@ class Expeditions
         if (($r = trim($f['recherche'] ?? '')) !== '') {
             $motif = '%'.addcslashes($r, '%_\\').'%';
             $q->where(fn ($w) => $w->where('e.numero', 'ilike', $motif)->orWhere('e.destination', 'ilike', $motif)
-                ->orWhere('e.contact', 'ilike', $motif));
+                ->orWhere('e.contact', 'ilike', $motif)->orWhere('e.transporteur', 'ilike', $motif)->orWhere('e.numero_suivi', 'ilike', $motif));
         }
 
         return $q->orderBy('e.date_prevue')->orderBy('e.numero');
@@ -260,7 +296,8 @@ class Expeditions
             'poids_kg' => $e->poids_kg === null ? null : (float) $e->poids_kg,
             'statut' => $e->statut, 'libelle_statut' => self::STATUTS[$e->statut],
             'en_retard' => in_array($e->statut, ['PREPAREE', 'EN_ROUTE', 'ECHEC'], true) && substr($e->date_prevue, 0, 10) < Dates::aujourdhui()->toDateString(),
-            'mission' => $e->mission, 'immatriculation' => $e->immatriculation, 'chauffeur' => $e->chauffeur,
+            'mission' => $e->mission, 'immatriculation' => $e->immatriculation ?? $e->vehicule_externe, 'chauffeur' => $e->chauffeur,
+            'transporteur' => $e->transporteur, ...Acheminement::sortie($e),
             'parti_le' => $e->parti_le ? Carbon::parse($e->parti_le)->toIso8601String() : null,
             'livre_le' => $e->livre_le ? Carbon::parse($e->livre_le)->toIso8601String() : null,
             'receptionnaire' => $e->receptionnaire, 'observations_livraison' => $e->observations_livraison, 'motif' => $e->motif,

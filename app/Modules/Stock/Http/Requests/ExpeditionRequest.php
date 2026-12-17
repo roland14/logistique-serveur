@@ -3,6 +3,7 @@
 namespace App\Modules\Stock\Http\Requests;
 
 use App\Modules\Catalogue\Http\Requests\SaisieParConditionnement;
+use App\Modules\Transport\Services\Acheminement;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** Expédition d'un transfert vers un autre site. */
@@ -16,9 +17,7 @@ class ExpeditionRequest extends FormRequest
             'site_depart_id' => ['required', 'uuid'],
             'site_arrivee_id' => ['required', 'uuid'],
             'date_expedition' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'transporteur' => ['sometimes', 'nullable', 'string', 'max:150'],
-            'vehicule' => ['sometimes', 'nullable', 'string', 'max:60'],
-            'chauffeur' => ['sometimes', 'nullable', 'string', 'max:150'],
+            ...Acheminement::regles(),
             'commentaire' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'ignorer_reservations' => ['sometimes', 'boolean'],
             'lignes' => ['required', 'array', 'min:1', 'max:500'],

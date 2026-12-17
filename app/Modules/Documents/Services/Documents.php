@@ -15,6 +15,7 @@ use App\Modules\Socle\Services\Journal;
 use App\Modules\Stock\Models\Piece;
 use App\Modules\Stock\Services\Consultation;
 use App\Modules\Stock\Services\Inventaires;
+use App\Modules\Transport\Services\Acheminement;
 use App\Modules\Transport\Services\Expeditions;
 use Illuminate\Support\Facades\DB;
 
@@ -76,9 +77,14 @@ class Documents
             'Destination' => $transfert && $type === 'BT' ? $transfert->arrivee : null,
             'Provenance' => $transfert && $type === 'BR' ? $transfert->depart : null,
             'Transfert' => $transfert?->numero !== $b['numero'] ? $transfert?->numero : null,
+            'Transport' => $transfert ? Acheminement::MODES[$transfert->mode_transport ?? 'INTERNE'] : null,
             'Transporteur' => $transfert?->transporteur,
-            'Véhicule' => $transfert?->vehicule,
+            ...self::infosAcheminement($transfert?->mode_transport, $transfert?->vehicule, $transfert?->numero_suivi),
             'Chauffeur' => $transfert?->chauffeur,
+            'Tél. du transporteur' => $transfert?->telephone_transporteur,
+            'Lieu de retrait' => $transfert?->lieu_retrait,
+            'Arrivée prévue' => $transfert?->arrivee_prevue ? Format::date($transfert->arrivee_prevue) : null,
+            'Frais de transport' => $transfert?->frais_transport !== null && $transfert !== null ? Format::montant((float) $transfert->frais_transport).' XAF' : null,
             'Annule le bon' => $b['piece_origine'],
             'Annulé par le bon' => $b['annulee_par'],
             'Motif d\'annulation' => $b['motif_annulation'],
@@ -213,9 +219,14 @@ class Documents
         $f->infos([
             'Date prévue' => Format::date($e['date_prevue']),
             'Statut' => $e['libelle_statut'],
+            'Transport' => $e['libelle_mode_transport'],
+            'Transporteur' => $e['transporteur'],
             'Mission' => $e['mission'],
-            'Véhicule' => $e['immatriculation'],
+            ...self::infosAcheminement($e['mode_transport'], $e['immatriculation'], $e['numero_suivi']),
             'Chauffeur' => $e['chauffeur'],
+            'Tél. du transporteur' => $e['telephone_transporteur'],
+            'Lieu de retrait' => $e['lieu_retrait'],
+            'Arrivée prévue' => $e['arrivee_prevue'] ? Format::date($e['arrivee_prevue']) : null,
             'Nombre de colis' => $e['nb_colis'] === null ? null : (string) $e['nb_colis'],
             'Poids' => $e['poids_kg'] === null ? null : Format::quantite($e['poids_kg']).' kg',
             'Parti le' => $e['parti_le'] ? Format::dateHeure($e['parti_le']) : null,
@@ -249,7 +260,8 @@ class Documents
         }
         $this->texteBas($f, 'bordereau');
         $f->signatures($this->reglages->signatures('bordereau',
-            [['Expéditeur (magasin)', null], ['Chauffeur', $e['chauffeur']], ['Destinataire', $e['receptionnaire']]]));
+            [['Expéditeur (magasin)', null], [$e['externe'] ? 'Transporteur' : 'Chauffeur', $e['externe'] ? $e['transporteur'] : $e['chauffeur']],
+                ['Destinataire', $e['receptionnaire']]]));
 
         return ['nom' => "{$e['numero']}.pdf", 'contenu' => $f->rendu()];
     }
@@ -517,6 +529,14 @@ class Documents
         return $s ? "{$s->code} — {$s->nom}" : '';
     }
 
+    /** « Véhicule » et « n° de suivi » nommés selon le mode : n° de vol et LTA pour l'aérien, car et bordereau pour la route. */
+    private static function infosAcheminement(?string $mode, ?string $vehicule, ?string $suivi): array
+    {
+        $l = Acheminement::LIBELLES[$mode ?? 'INTERNE'];
+
+        return [$l['vehicule'] => $vehicule, $l['suivi'] => $suivi];
+    }
+
     /** Transfert d'un bon d'expédition (BT) ou de réception (BR). */
     private static function transfert(string $pieceId): ?object
     {
@@ -524,7 +544,8 @@ class Documents
             ->join('socle.sites as d', 'd.id', '=', 't.site_depart_id')
             ->join('socle.sites as a', 'a.id', '=', 't.site_arrivee_id')
             ->where(fn ($w) => $w->where('t.piece_expedition_id', $pieceId)->orWhere('t.piece_reception_id', $pieceId))
-            ->first(['t.numero', 't.transporteur', 't.vehicule', 't.chauffeur', DB::raw("d.code || ' — ' || d.nom as depart"),
+            ->first(['t.numero', 't.transporteur', 't.vehicule', 't.chauffeur', 't.mode_transport', 't.numero_suivi', 't.frais_transport',
+                't.telephone_transporteur', 't.lieu_retrait', 't.arrivee_prevue', DB::raw("d.code || ' — ' || d.nom as depart"),
                 DB::raw("a.code || ' — ' || a.nom as arrivee")]);
     }
 

@@ -40,11 +40,18 @@ app/Modules/Rapports/Services/Rapports.php
 app/Modules/Rapports/routes.php
 app/Modules/RechercheRapide/Http/Controllers/ChoixArticlesController.php
 app/Modules/Stock/Http/Controllers/BonsController.php
+app/Modules/Stock/Http/Controllers/TransfertsController.php
+app/Modules/Stock/Http/Requests/ExpeditionRequest.php
 app/Modules/Stock/Models/Piece.php
 app/Modules/Stock/Services/Mouvements.php
 app/Modules/Stock/Services/RetoursSortie.php
 app/Modules/Stock/Services/Seuils.php
+app/Modules/Stock/Services/Transferts.php
 app/Modules/Stock/routes.php
+app/Modules/Transport/Http/Controllers/ExpeditionsController.php
+app/Modules/Transport/Http/Controllers/NivellementsController.php
+app/Modules/Transport/Services/Acheminement.php
+app/Modules/Transport/Services/Expeditions.php
 config/modules.php
 database/migrations/2026_12_14_100000_historique_excel.php
 database/migrations/2026_12_15_100000_suppression_admin.php
@@ -52,6 +59,7 @@ database/migrations/2026_12_16_100000_documents_reglages.php
 database/migrations/2026_12_17_100000_prets.php
 database/migrations/2026_12_18_100000_prets_reservations.php
 database/migrations/2026_12_19_100000_prets_rendu_par.php
+database/migrations/2026_12_20_100000_transport_externe.php
 fichiers-attendus.txt
 render.yaml
 tests/Feature/Administration/SuppressionsTest.php
@@ -64,3 +72,4 @@ tests/Feature/Prets/PretsTest.php
 tests/Feature/Prets/ReservationsOutilsTest.php
 tests/Feature/Rapports/DetailRapportTest.php
 tests/Feature/Stock/EcranRetoursTest.php
+tests/Feature/Transport/TransportExterneTest.php

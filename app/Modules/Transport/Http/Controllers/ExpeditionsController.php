@@ -4,6 +4,7 @@ namespace App\Modules\Transport\Http\Controllers;
 
 use App\Commun\Http\Pagination;
 use App\Modules\Socle\Securite\Connecte;
+use App\Modules\Transport\Services\Acheminement;
 use App\Modules\Transport\Services\Expeditions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,9 +54,10 @@ class ExpeditionsController
 
     public function partir(Request $request, string $expedition): JsonResponse
     {
-        $d = $request->validate(['mission_id' => ['required', 'uuid']]);
+        // Nos véhicules : mission du parc ; prestataire (ROUTIER, AERIEN, AUTRE) : transporteur, n° de bordereau / LTA…
+        $d = $request->validate(['mission_id' => ['nullable', 'required_without:mode_transport', 'uuid'], ...Acheminement::regles()]);
         $c = Connecte::depuis($request);
-        $this->expeditions->partir($c, $expedition, $d['mission_id']);
+        $this->expeditions->partir($c, $expedition, $d);
 
         return response()->json($this->expeditions->detail($c, $expedition));
     }
