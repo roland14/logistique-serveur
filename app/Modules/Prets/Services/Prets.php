@@ -5,6 +5,7 @@ namespace App\Modules\Prets\Services;
 use App\Commun\Dates;
 use App\Commun\Erreurs\ErreurMetier;
 use App\Commun\Texte;
+use App\Modules\Organisation\Services\Organisation;
 use App\Modules\Socle\Securite\Connecte;
 use App\Modules\Socle\Services\Journal;
 use App\Modules\Stock\Models\Piece;
@@ -180,7 +181,7 @@ class Prets
                 throw ErreurMetier::regle('DATE_INCOHERENTE', 'Le retour ne peut pas être daté avant le prêt.');
             }
             $site = Emplacements::siteActif($p->site_id);
-            [$renduParId, $renduPar] = self::renduPar($p, $d);
+            [$renduParId, $renduPar] = $this->renduPar($c, $p, $d);
             $lignes = DB::table('prets.lignes as l')->join('catalogue.articles as a', 'a.id', '=', 'l.article_id')
                 ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
                 ->leftJoin('stock.series as s', 's.id', '=', 'l.serie_id')->leftJoin('stock.lots as t', 't.id', '=', 'l.lot_id')
@@ -263,23 +264,29 @@ class Prets
     }
 
     /**
-     * Qui rapporte le matériel : l'emprunteur par défaut ; sinon un demandeur connu (rendu_par_demandeur_id) ou un nom saisi
-     * (rendu_par) pour quelqu'un qui n'est pas dans la liste.
+     * Qui rapporte le matériel : l'emprunteur par défaut ; sinon un demandeur de la base (rendu_par_demandeur_id), ou une
+     * nouvelle personne (nouvelle_personne : nom, direction et service obligatoires) que l'on ajoute à la base des demandeurs
+     * pour la retrouver la prochaine fois.
      *
      * @return array{0: ?string, 1: string}
      */
-    private static function renduPar(object $p, array $d): array
+    private function renduPar(Connecte $c, object $p, array $d): array
     {
+        if ($n = $d['nouvelle_personne'] ?? null) {
+            Texte::nettoyer($n['nom'] ?? null) !== null && mb_strlen(trim($n['nom'])) >= 3
+                || throw ErreurMetier::regle('RENDU_PAR', 'Indiquez le nom complet de la personne qui rapporte le matériel.');
+            ($n['direction_id'] ?? null) || throw ErreurMetier::regle('RENDU_PAR_DIRECTION', 'Indiquez la direction de la personne qui rapporte le matériel.');
+            ($n['departement_id'] ?? null) || throw ErreurMetier::regle('RENDU_PAR_SERVICE', 'Indiquez le service de la personne qui rapporte le matériel.');
+            $x = app(Organisation::class)->creerDemandeur($c, array_intersect_key($n,
+                array_flip(['nom', 'matricule', 'fonction', 'telephone', 'direction_id', 'departement_id'])));
+
+            return [$x['id'], mb_substr($x['nom'].($x['matricule'] ? " ({$x['matricule']})" : ''), 0, 200)];
+        }
         if ($id = $d['rendu_par_demandeur_id'] ?? null) {
             $x = DB::table('socle.demandeurs')->where('id', $id)->first()
                 ?? throw ErreurMetier::regle('AGENT_INCONNU', 'La personne qui rapporte le matériel est introuvable : choisissez-la dans la liste.');
 
             return [$x->id, mb_substr($x->nom.($x->matricule ? " ({$x->matricule})" : ''), 0, 200)];
-        }
-        if ($nom = Texte::nettoyer($d['rendu_par'] ?? null)) {
-            mb_strlen($nom) >= 3 || throw ErreurMetier::regle('RENDU_PAR', 'Indiquez le nom complet de la personne qui rapporte le matériel.');
-
-            return [null, mb_substr($nom, 0, 200)];
         }
 
         return [$p->demandeur_id, $p->agent];
@@ -406,8 +413,12 @@ class Prets
 
         $retours = DB::table('prets.retours as r')->leftJoin('stock.pieces as be', 'be.id', '=', 'r.piece_entree_id')
             ->leftJoin('socle.utilisateurs as u', 'u.id', '=', 'r.recu_par')
+            ->leftJoin('socle.demandeurs as rp', 'rp.id', '=', 'r.rendu_par_demandeur_id')
+            ->leftJoin('socle.directions as rdi', 'rdi.id', '=', 'rp.direction_id')
+            ->leftJoin('socle.departements as rdp', 'rdp.id', '=', 'rp.departement_id')
             ->where('r.pret_id', $p->id)->orderBy('r.date_retour')->orderBy('r.cree_le')
-            ->get(['r.*', 'be.numero as bon_entree', 'u.nom_complet as recu_par_nom']);
+            ->get(['r.*', 'be.numero as bon_entree', 'u.nom_complet as recu_par_nom', 'rdi.code as rendu_par_direction',
+                'rdp.nom as rendu_par_service', 'rp.telephone as rendu_par_telephone']);
         $detailRetours = DB::table('prets.retour_lignes as rl')->join('prets.lignes as l', 'l.id', '=', 'rl.ligne_id')
             ->join('catalogue.articles as a', 'a.id', '=', 'l.article_id')->leftJoin('stock.series as x', 'x.id', '=', 'l.serie_id')
             ->whereIn('rl.retour_id', $retours->pluck('id'))->orderBy('l.ligne')
@@ -428,6 +439,8 @@ class Prets
                 'id' => $r->id, 'date_retour' => substr($r->date_retour, 0, 10), 'piece_entree_id' => $r->piece_entree_id,
                 'bon_entree' => $r->bon_entree, 'commentaire' => $r->commentaire, 'recu_par' => $r->recu_par_nom, 'cree_le' => $r->cree_le,
                 'rendu_par' => $r->rendu_par ?? $p->agent, 'rendu_par_demandeur_id' => $r->rendu_par_demandeur_id,
+                'rendu_par_direction' => $r->rendu_par_direction, 'rendu_par_service' => $r->rendu_par_service,
+                'rendu_par_telephone' => $r->rendu_par_telephone,
                 'par_emprunteur' => $r->rendu_par === null || ($r->rendu_par_demandeur_id !== null && $r->rendu_par_demandeur_id === $p->demandeur_id),
                 'lignes' => ($detailRetours->get($r->id) ?? collect())->map(fn ($x) => ['ligne_id' => $x->ligne_id, 'reference' => $x->reference,
                     'serie' => $x->serie, 'quantite' => (float) $x->quantite, 'etat' => $x->etat, 'libelle_etat' => self::ETATS[$x->etat],

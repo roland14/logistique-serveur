@@ -65,7 +65,8 @@ class FichePret
         $f->tableau($colonnes, $lignes);
 
         foreach ($p['retours'] as $r) {
-            $qui = 'Rapporté par '.($r['rendu_par'] ?? $p['agent']).($r['par_emprunteur'] ?? true ? '' : ' (pour '.($p['agent_nom'] ?? $p['agent']).')')
+            $rattache = implode(' · ', array_filter([$r['rendu_par_direction'] ?? null, $r['rendu_par_service'] ?? null]));
+            $qui = 'Rapporté par '.($r['rendu_par'] ?? $p['agent']).(($r['par_emprunteur'] ?? true) || $rattache === '' ? '' : " — {$rattache}").($r['par_emprunteur'] ?? true ? '' : ' (pour '.($p['agent_nom'] ?? $p['agent']).')')
                 .($r['recu_par'] ? ", reçu par {$r['recu_par']}" : '').'. ';
             $f->paragraphe('Retour du '.Format::date($r['date_retour']).($r['bon_entree'] ? " — bon {$r['bon_entree']}" : ''), $qui.
                 implode(' ; ', array_map(fn ($x) => ($x['serie'] ? "{$x['reference']} n° {$x['serie']}" : "{$x['reference']} × ".Format::quantite($x['quantite']))

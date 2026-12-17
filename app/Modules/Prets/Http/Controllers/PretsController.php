@@ -71,7 +71,13 @@ class PretsController
             'lignes.*.compteur' => ['nullable', 'numeric', 'min:0'],
             'lignes.*.remarque' => ['nullable', 'string', 'max:250'],
             'rendu_par_demandeur_id' => ['nullable', 'uuid'],
-            'rendu_par' => ['nullable', 'string', 'max:200'],
+            'nouvelle_personne' => ['nullable', 'array'],
+            'nouvelle_personne.nom' => ['required_with:nouvelle_personne', 'string', 'min:3', 'max:150'],
+            'nouvelle_personne.matricule' => ['nullable', 'string', 'max:30'],
+            'nouvelle_personne.fonction' => ['nullable', 'string', 'max:150'],
+            'nouvelle_personne.telephone' => ['nullable', 'string', 'max:40'],
+            'nouvelle_personne.direction_id' => ['required_with:nouvelle_personne', 'uuid'],
+            'nouvelle_personne.departement_id' => ['required_with:nouvelle_personne', 'uuid'],
         ]);
 
         return response()->json($this->prets->rendre(Connecte::depuis($request), $pret, $d));

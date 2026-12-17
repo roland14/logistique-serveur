@@ -19,6 +19,10 @@ class PretsTest extends TestCase
 
     private string $agentId;
 
+    private string $directionId;
+
+    private string $serviceId;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,6 +32,10 @@ class PretsTest extends TestCase
         $this->agentId = (string) Str::uuid();
         DB::table('socle.demandeurs')->insert(['id' => $this->agentId, 'nom' => 'Paul Okemba', 'matricule' => $this->code('M'),
             'fonction' => 'Technicien fibre', 'direction_id' => $direction->id]);
+        $this->directionId = $direction->id;
+        $this->serviceId = (string) Str::uuid();
+        DB::table('socle.departements')->insert(['id' => $this->serviceId, 'direction_id' => $direction->id,
+            'code' => $this->code('SR'), 'nom' => 'Service réseau fibre']);
     }
 
     private function stock(string $articleId, ?string $type = null): float
@@ -117,7 +125,7 @@ class PretsTest extends TestCase
         $r2 = $this->postJson("/v1/prets/{$pret['id']}/retours", ['lignes' => [
             ['ligne_id' => $lSoudeuse['id'], 'etat' => 'A_REVISER', 'compteur' => 15890, 'remarque' => 'Électrodes usées'],
             ['ligne_id' => $lPince['id'], 'quantite' => 1, 'etat' => 'PERDU'],
-        ], 'rendu_par' => 'Marcel Ibara'], $this->gest)->assertOk()->json();
+        ], 'nouvelle_personne' => ['nom' => 'Marcel Ibara', 'direction_id' => $this->directionId, 'departement_id' => $this->serviceId]], $this->gest)->assertOk()->json();
         $this->assertSame('RENDU', $r2['statut']);
         $this->assertEquals(2, $this->stock($soudeuse->id));
         $this->assertEquals(1, $this->stock($soudeuse->id, 'QUARANTAINE'));
@@ -131,6 +139,9 @@ class PretsTest extends TestCase
         $this->assertTrue($detail['retours'][0]['par_emprunteur']);
         $this->assertSame('Marcel Ibara', $detail['retours'][1]['rendu_par']);
         $this->assertFalse($detail['retours'][1]['par_emprunteur']);
+        $this->assertSame('Service réseau fibre', $detail['retours'][1]['rendu_par_service']);
+        // La personne a été ajoutée à la base des demandeurs, avec sa direction et son service
+        $this->assertDatabaseHas('socle.demandeurs', ['nom' => 'Marcel Ibara', 'direction_id' => $this->directionId, 'departement_id' => $this->serviceId]);
         $this->assertStringContainsString('rapporté par Marcel Ibara', (string) DB::table('stock.pieces')->where('id', $r2['piece_id'])->value('commentaire'));
         $this->assertEquals(15890, $detail['lignes'][0]['compteur_retour']);
         $this->assertSame('À réviser', $detail['lignes'][0]['libelle_etat']);
@@ -196,5 +207,14 @@ class PretsTest extends TestCase
         $this->postJson("/v1/stock/bons/{$be['id']}/annuler", ['motif' => 'Erreur de quantité'], $this->mag)->assertOk();
         $this->postJson("/v1/stock/bons/{$bs['id']}/annuler", ['motif' => 'Essai'], $this->mag)->assertOk();
         $this->assertEquals(100, $this->stock($cable->id));
+    }
+
+    public function test_une_nouvelle_personne_sans_service_est_refusee(): void
+    {
+        // Contrôlé avant tout traitement : nom, direction et service obligatoires
+        $this->postJson('/v1/prets/'.Str::uuid().'/retour', ['lignes' => [['ligne_id' => (string) Str::uuid(), 'quantite' => 1]],
+            'nouvelle_personne' => ['nom' => 'Marcel Ibara', 'direction_id' => $this->directionId]], $this->gest)
+            ->assertStatus(422);
+        $this->assertDatabaseMissing('socle.demandeurs', ['nom' => 'Marcel Ibara']);
     }
 }
