@@ -77,7 +77,8 @@ class Seuils
         $enPret = DB::table('prets.lignes as l')->join('prets.prets as p', 'p.id', '=', 'l.pret_id')
             ->where('p.site_id', $siteId)->where('p.statut', 'EN_COURS')
             ->whereIn('l.article_id', $seuils->where('type_article', 'OUTILLAGE')->pluck('article_id')->all())
-            ->groupBy('l.article_id')->pluck(DB::raw('sum(l.quantite - l.quantite_rendue - l.quantite_perdue)'), 'l.article_id')
+            ->groupBy('l.article_id')
+            ->selectRaw('l.article_id, sum(l.quantite - l.quantite_rendue - l.quantite_perdue) as q')->pluck('q', 'article_id')
             ->map(fn ($q) => Quantites::milliemes($q));
         $lignes = [];
         foreach ($seuils as $s) {

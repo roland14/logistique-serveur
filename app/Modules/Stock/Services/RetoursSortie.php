@@ -70,7 +70,7 @@ class RetoursSortie
             $this->estRetournable($p) || throw ErreurMetier::regle('RETOUR_IMPOSSIBLE', "{$p->numero} n'est pas une sortie en consommation "
                 .'valide : rien ne peut revenir par ce chemin.');
             $sorti = DB::table('stock.mouvements')->where('piece_id', $p->id)->where('sens', -1)->groupBy('article_id')
-                ->pluck(DB::raw('sum(quantite)'), 'article_id')->map(fn ($q) => Quantites::milliemes($q));
+                ->selectRaw('article_id, sum(quantite) as q')->pluck('q', 'article_id')->map(fn ($q) => Quantites::milliemes($q));
             $rendu = self::dejaRendu($p->id);
             $quarantaine = DB::table('stock.emplacements')->where('site_id', $p->site_id)->where('type_emplacement', 'QUARANTAINE')
                 ->where('actif', true)->orderBy('code')->value('id');
@@ -189,7 +189,7 @@ class RetoursSortie
         return DB::table('stock.retours_sortie as r')->join('stock.pieces as x', 'x.id', '=', 'r.piece_retour_id')
             ->join('stock.mouvements as m', 'm.piece_id', '=', 'x.id')
             ->where('r.piece_sortie_id', $pieceSortieId)->where('x.statut', 'VALIDE')->where('m.sens', 1)
-            ->groupBy('m.article_id')->pluck(DB::raw('sum(m.quantite)'), 'm.article_id')
+            ->groupBy('m.article_id')->selectRaw('m.article_id, sum(m.quantite) as q')->pluck('q', 'article_id')
             ->map(fn ($q) => Quantites::milliemes($q))->all();
     }
 
