@@ -37,6 +37,7 @@ Route::middleware('connecte')->prefix('catalogue')->group(function () {
 
     Route::middleware('permission:catalogue.articles.gerer')->group(function () {
         Route::post('articles', [ArticlesController::class, 'store']);
+        Route::post('articles/classer', \App\Modules\Catalogue\Http\Controllers\ClasserArticlesController::class);
         Route::patch('articles/{article}', [ArticlesController::class, 'update']);
         Route::delete('articles/{article}', [ArticlesController::class, 'destroy']);
         Route::post('articles/{article}/codes', [ArticlesController::class, 'ajouterCode']);

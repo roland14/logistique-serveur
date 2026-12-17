@@ -1,4 +1,3 @@
-Lot L056 (cumulatif L046 à L056) : page de connexion personnalisable (+ tout depuis L046).
-Test-Path app\Modules\Documents\Services\PageConnexion.php
-Test-Path app\Modules\Documents\Http\Controllers\PageConnexionController.php
-Test-Path app\Modules\Stock\Services\RetoursSortie.php
+Lot L059 (cumulatif L046 à L059) : prêts limités à l'outillage + classement des articles en lot.
+Test-Path app\Modules\Catalogue\Http\Controllers\ClasserArticlesController.php
+Test-Path tests\Feature\Catalogue\ClasserArticlesTest.php

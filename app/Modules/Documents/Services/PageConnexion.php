@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Personnalisation de la page de connexion (Paramétrage → Page de connexion) : nom de l'application, textes, couleurs,
- * logo, image de fond du panneau, annonce (maintenance…). Lue sans être connecté : elle ne contient rien de confidentiel.
+ * logo, image de fond du panneau, contacts d'assistance, annonce (maintenance…). Lue sans être connecté : elle ne contient rien de confidentiel.
  * Gardée dans socle.documents_reglages (lignes « connexion » et « connexion_fond »), comme les réglages des documents.
  */
 class PageConnexion
@@ -24,14 +24,16 @@ class PageConnexion
         'titre_panneau' => 'Logistique',
         'sous_titre_panneau' => 'Congo Telecom',
         'texte_panneau' => 'Stock, demandes de matériel, achats, parc automobile et équipements, sur les sept sites, depuis le PC, la tablette ou le téléphone.',
-        'couleur_1' => '#868CFF',
-        'couleur_2' => '#4318FF',
+        'couleur_1' => '#3D8BFD',
+        'couleur_2' => '#0B63E5',
         'annonce' => '',
+        'contacts' => '',
         'annonce_niveau' => 'info',
     ];
 
     private const LONGUEURS = ['nom_application' => 30, 'sigle' => 12, 'titre_formulaire' => 60, 'sous_titre_formulaire' => 200,
-        'aide' => 300, 'titre_panneau' => 60, 'sous_titre_panneau' => 80, 'texte_panneau' => 500, 'annonce' => 300];
+        'aide' => 300, 'titre_panneau' => 60, 'sous_titre_panneau' => 80, 'texte_panneau' => 500, 'annonce' => 300,
+        'contacts' => 400];
 
     private const MAX_LOGO = 1024 * 1024;
 
@@ -62,7 +64,7 @@ class PageConnexion
         foreach (self::LONGUEURS as $champ => $max) {
             if (array_key_exists($champ, $d)) {
                 $t = mb_substr(trim((string) ($d[$champ] ?? '')), 0, $max);
-                $valeurs[$champ] = $t === '' && $champ !== 'annonce' ? null : $t;      // vide : valeur par défaut
+                $valeurs[$champ] = $t === '' && ! in_array($champ, ['annonce', 'contacts'], true) ? null : $t;      // vide : valeur par défaut
             }
         }
         foreach (['couleur_1', 'couleur_2'] as $champ) {

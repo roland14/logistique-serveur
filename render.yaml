@@ -47,3 +47,11 @@ services:
         generateValue: true
       - key: SOCLE_MEMOIRE_SECONDES
         value: "30"
+      # Derrière le relais de Render (et de Vercel) : l'adresse IP réelle du poste vient de X-Forwarded-For.
+      # Sans ce réglage, tous les utilisateurs partagent l'IP du relais : la limite de 10 connexions/minute
+      # et de 600 demandes/minute s'appliquerait à toute l'entreprise d'un coup.
+      - key: PROXIES_DE_CONFIANCE
+        value: "*"
+      # Journal sur la sortie standard (onglet Logs de Render) : avertissements et erreurs, sans le bavardage de débogage
+      - key: LOG_LEVEL
+        value: info

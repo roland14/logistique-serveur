@@ -34,6 +34,7 @@ class ReservationsOutils
         $c->droits()->exigerSite(Prets::PERMISSION_GERER, $siteId);
         $site = Emplacements::siteActif($siteId);
         [$article, $unite] = Mouvements::controlerArticle($d['article_id']);
+        Prets::controlerOutil($article, 'PRET');
         $agent = DB::table('socle.demandeurs')->where('id', $d['demandeur_id'])->where('actif', true)->first()
             ?? throw ErreurMetier::regle('AGENT_INCONNU', 'Agent introuvable ou désactivé.');
         $du = Dates::jour($d['du']);

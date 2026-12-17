@@ -26,7 +26,8 @@ class PageConnexionTest extends TestCase
         $this->putJson('/v1/documents/connexion', ['titre_panneau' => 'X'], $this->mag)->assertForbidden();
 
         $this->putJson('/v1/documents/connexion', ['titre_panneau' => 'Gestion logistique', 'couleur_1' => '#0b5cad',
-            'annonce' => 'Maintenance ce soir de 22 h à 23 h.', 'annonce_niveau' => 'alerte'], $admin)->assertOk();
+            'annonce' => 'Maintenance ce soir de 22 h à 23 h.', 'annonce_niveau' => 'alerte',
+            'contacts' => "Assistance : (+242) 06 611 00 00\nE-mail : logistique@exemple.cg"], $admin)->assertOk();
         $this->putJson('/v1/documents/connexion', ['couleur_2' => 'rouge'], $admin)->assertStatus(400);
         $this->post('/v1/documents/connexion/images/logo', ['image' => UploadedFile::fake()->createWithContent('logo.png', base64_decode(self::PNG))],
             [...$admin, 'Accept' => 'application/json'])->assertOk()->assertJsonPath('logo', true);
@@ -36,6 +37,7 @@ class PageConnexionTest extends TestCase
         $this->assertSame('#0B5CAD', $page['couleur_1']);
         $this->assertSame('Maintenance ce soir de 22 h à 23 h.', $page['annonce']);
         $this->assertSame('Connexion', $page['titre_formulaire']);           // pas modifié : valeur par défaut
+        $this->assertStringContainsString('logistique@exemple.cg', $page['contacts']);
         $this->get('/v1/connexion/images/logo')->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get('/v1/connexion/images/fond')->assertNotFound();
 

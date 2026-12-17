@@ -37,6 +37,19 @@ class Prets
 
     public const STATUTS = ['EN_COURS' => 'En cours', 'RENDU' => 'Rendu', 'ANNULE' => 'Annulé'];
 
+    /** Ce qui se prête : un prêt ne porte que sur de l'outillage ; une affectation durable aussi sur de l'équipement. */
+    public const TYPES_ARTICLES = ['PRET' => ['OUTILLAGE'], 'AFFECTATION' => ['OUTILLAGE', 'EQUIPEMENT']];
+
+    /** Refuse un article qui n'est pas de l'outillage (ou de l'équipement pour une affectation). */
+    public static function controlerOutil(object $article, string $type): void
+    {
+        if (! in_array($article->type_article, self::TYPES_ARTICLES[$type], true)) {
+            throw ErreurMetier::regle('ARTICLE_PAS_OUTIL', "{$article->reference} n'est pas classé « Outillage »"
+                .($type === 'AFFECTATION' ? ' ni « Équipement »' : '').' : il ne se prête pas. S\'il est utilisé sur le chantier, faites '
+                .'un bon de sortie ; si c\'est bien un outil, changez son type sur la fiche de l\'article.', ['article_id' => $article->id]);
+        }
+    }
+
     public function __construct(private readonly Mouvements $mouvements, private readonly Journal $journal) {}
 
     // ================================================================== prêter
@@ -66,6 +79,9 @@ class Prets
         }
         $motif = Texte::nettoyer($d['motif'] ?? null) ?? throw ErreurMetier::regle('MOTIF', "Indiquez le motif (l'intervention, le chantier…).");
         $libelleAgent = mb_substr($agent->nom.($agent->matricule ? " ({$agent->matricule})" : ''), 0, 150);
+        foreach ($d['lignes'] as $l) {
+            self::controlerOutil(Mouvements::controlerArticle($l['article_id'])[0], $type);
+        }
         // Réservations d'autres agents sur ce matériel et cette période : on prévient avant de prêter
         if (! ($d['ignorer_reservations'] ?? false)) {
             $aControler = array_map(function ($l) {

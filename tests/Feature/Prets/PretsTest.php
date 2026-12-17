@@ -39,13 +39,21 @@ class PretsTest extends TestCase
 
     public function test_preter_une_soudeuse_et_des_pinces_puis_les_rendre(): void
     {
-        $soudeuse = $this->article('U', ['mode_suivi' => 'SERIE', 'type_article' => 'EQUIPEMENT']);
-        $pince = $this->article();
+        $soudeuse = $this->article('U', ['mode_suivi' => 'SERIE', 'type_article' => 'OUTILLAGE']);
+        $pince = $this->article('U', ['type_article' => 'OUTILLAGE']);
+        $cable = $this->article();
         $n = 'SD'.$this->code('');
         $this->entree([['article_id' => $soudeuse->id, 'quantite' => 2, 'series' => ["{$n}1", "{$n}2"]],
             ['article_id' => $pince->id, 'quantite' => 5]])->assertCreated();
         DB::table('stock.emplacements')->insert(['id' => (string) Str::uuid(), 'site_id' => $this->site->id, 'code' => 'QUAR',
             'libelle' => 'Quarantaine', 'type_emplacement' => 'QUARANTAINE']);
+
+        // Un consommable ne se prête pas
+        $this->entree([['article_id' => $cable->id, 'quantite' => 10]])->assertCreated();
+        $this->postJson('/v1/prets', ['site_id' => $this->site->id, 'demandeur_id' => $this->agentId, 'motif' => 'X', 'retour_prevu' => now()->toDateString(),
+            'lignes' => [['article_id' => $cable->id, 'quantite' => 1]]], $this->gest)->assertStatus(400)->assertJsonPath('erreur.code', 'ARTICLE_PAS_OUTIL');
+        $choix = $this->getJson('/v1/catalogue/articles/choix?types=OUTILLAGE&taille=50', $this->gest)->assertOk()->json('elements');
+        $this->assertNotContains($cable->id, array_column($choix, 'id'));
 
         // Sans le droit des prêts : refusé
         $this->postJson('/v1/prets', ['site_id' => $this->site->id, 'demandeur_id' => $this->agentId, 'motif' => 'X', 'retour_prevu' => now()->toDateString(),

@@ -42,7 +42,7 @@ class PageConnexionController
             'aide' => ['nullable', 'string', 'max:300'], 'titre_panneau' => ['nullable', 'string', 'max:60'],
             'sous_titre_panneau' => ['nullable', 'string', 'max:80'], 'texte_panneau' => ['nullable', 'string', 'max:500'],
             'couleur_1' => ['nullable', 'string', 'max:7'], 'couleur_2' => ['nullable', 'string', 'max:7'],
-            'annonce' => ['nullable', 'string', 'max:300'], 'annonce_niveau' => ['nullable', 'in:info,alerte'],
+            'annonce' => ['nullable', 'string', 'max:300'], 'contacts' => ['nullable', 'string', 'max:400'], 'annonce_niveau' => ['nullable', 'in:info,alerte'],
         ]);
 
         return response()->json($this->page->enregistrer(Connecte::depuis($request), $d));
