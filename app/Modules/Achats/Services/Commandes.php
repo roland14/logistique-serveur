@@ -68,15 +68,18 @@ class Commandes
                     ?? ($fournisseur->delai_jours ? Dates::aujourdhui()->addDays($fournisseur->delai_jours)->toDateString() : null),
                 'devise' => $d['devise'] ?? 'XAF',
                 'reference_fournisseur' => Texte::nettoyer($d['reference_fournisseur'] ?? null),
-                'statut' => $externe ? 'VALIDEE' : 'SAISIE',
+                // Toujours créé « saisi » : la base refuse d'ajouter des lignes à un bon validé (trigger achats.lignes_immuables)
+                'statut' => 'SAISIE',
                 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null),
                 'saisie_par' => $c->id(),
                 'externe' => $externe,
                 'numero_achats' => $externe ? Texte::nettoyer($d['numero_achats']) : null,
-                'validee_par' => $externe ? $c->id() : null,
-                'validee_le' => $externe ? now() : null,
             ])->refresh();
             self::ecrireLignes($commande, $lignes);
+            if ($externe) {
+                // Bon déjà validé par le service achats : validé une fois ses lignes écrites
+                $commande->forceFill(['statut' => 'VALIDEE', 'validee_par' => $c->id(), 'validee_le' => now()])->save();
+            }
             if ($externe) {
                 // Pas de « à valider » : le bon l'est déjà. La validation prévient les magasiniers du site (livraison attendue).
                 $this->journal->ecrire($c->id(), 'ENREGISTREMENT_ACHATS', 'commande', $commande->id,

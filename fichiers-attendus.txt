@@ -5,6 +5,7 @@ app/Commun/Pdf/Image.php
 app/Commun/Pdf/Pdf.php
 app/Commun/Pdf/QrCode.php
 app/Modules/Accueil/Services/Perimetre.php
+app/Modules/Achats/Services/Commandes.php
 app/Modules/Administration/Http/Controllers/SuppressionsController.php
 app/Modules/Administration/Permissions.php
 app/Modules/Administration/Services/Suppressions.php
