@@ -35,6 +35,9 @@ class PageConnexion
         'aide' => 300, 'titre_panneau' => 60, 'sous_titre_panneau' => 80, 'texte_panneau' => 500, 'annonce' => 300,
         'contacts' => 400];
 
+    /** Textes qu'on peut laisser vides pour ne rien afficher (les autres reprennent leur valeur d'origine). */
+    private const EFFACABLES = ['annonce', 'contacts', 'titre_panneau', 'sous_titre_panneau', 'texte_panneau', 'sous_titre_formulaire', 'aide'];
+
     private const MAX_LOGO = 1024 * 1024;
 
     private const MAX_FOND = 2 * 1024 * 1024;
@@ -64,7 +67,7 @@ class PageConnexion
         foreach (self::LONGUEURS as $champ => $max) {
             if (array_key_exists($champ, $d)) {
                 $t = mb_substr(trim((string) ($d[$champ] ?? '')), 0, $max);
-                $valeurs[$champ] = $t === '' && ! in_array($champ, ['annonce', 'contacts'], true) ? null : $t;      // vide : valeur par défaut
+                $valeurs[$champ] = $t === '' && ! in_array($champ, self::EFFACABLES, true) ? null : $t;      // vide : valeur d'origine, ou rien
             }
         }
         foreach (['couleur_1', 'couleur_2'] as $champ) {

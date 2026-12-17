@@ -1,3 +1,1 @@
-Lot L059 (cumulatif L046 à L059) : prêts limités à l'outillage + classement des articles en lot.
-Test-Path app\Modules\Catalogue\Http\Controllers\ClasserArticlesController.php
-Test-Path tests\Feature\Catalogue\ClasserArticlesTest.php
+Lot L060 (cumulatif L046 à L060) : textes de la photo de connexion effaçables.

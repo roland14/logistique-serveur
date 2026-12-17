@@ -41,7 +41,8 @@ class PageConnexionTest extends TestCase
         $this->get('/v1/connexion/images/logo')->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get('/v1/connexion/images/fond')->assertNotFound();
 
-        // Champ vidé : retour au texte par défaut
-        $this->putJson('/v1/documents/connexion', ['titre_panneau' => ''], $admin)->assertOk()->assertJsonPath('titre_panneau', 'Logistique');
+        // Titre de la photo vidé : plus rien d'affiché ; titre du formulaire vidé : retour au texte d'origine
+        $this->putJson('/v1/documents/connexion', ['titre_panneau' => '', 'sous_titre_panneau' => '', 'titre_formulaire' => ''], $admin)->assertOk()
+            ->assertJsonPath('titre_panneau', '')->assertJsonPath('sous_titre_panneau', '')->assertJsonPath('titre_formulaire', 'Connexion');
     }
 }
