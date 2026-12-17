@@ -65,9 +65,11 @@ class FichePret
         $f->tableau($colonnes, $lignes);
 
         foreach ($p['retours'] as $r) {
-            $f->paragraphe('Retour du '.Format::date($r['date_retour']).($r['bon_entree'] ? " — bon {$r['bon_entree']}" : ''),
+            $qui = 'Rapporté par '.($r['rendu_par'] ?? $p['agent']).($r['par_emprunteur'] ?? true ? '' : ' (pour '.($p['agent_nom'] ?? $p['agent']).')')
+                .($r['recu_par'] ? ", reçu par {$r['recu_par']}" : '').'. ';
+            $f->paragraphe('Retour du '.Format::date($r['date_retour']).($r['bon_entree'] ? " — bon {$r['bon_entree']}" : ''), $qui.
                 implode(' ; ', array_map(fn ($x) => ($x['serie'] ? "{$x['reference']} n° {$x['serie']}" : "{$x['reference']} × ".Format::quantite($x['quantite']))
-                    .' : '.mb_strtolower($x['libelle_etat']).($x['remarque'] ? " ({$x['remarque']})" : ''), $r['lignes'])), 7.5);
+                    .' : '.mb_strtolower($x['libelle_etat']).($x['remarque'] ? " ({$x['remarque']})" : ''), $r['lignes'])).'.', 7.5);
         }
         $f->paragraphe('Engagement', $this->reglages->texteBas('pret') ?? ($affectation
             ? 'Je reconnais avoir reçu le matériel ci-dessus pour l\'exercice de mes fonctions. Je m\'engage à en prendre soin, à signaler '

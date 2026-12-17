@@ -180,6 +180,7 @@ class Prets
                 throw ErreurMetier::regle('DATE_INCOHERENTE', 'Le retour ne peut pas être daté avant le prêt.');
             }
             $site = Emplacements::siteActif($p->site_id);
+            [$renduParId, $renduPar] = self::renduPar($p, $d);
             $lignes = DB::table('prets.lignes as l')->join('catalogue.articles as a', 'a.id', '=', 'l.article_id')
                 ->join('catalogue.unites as u', 'u.id', '=', 'a.unite_id')
                 ->leftJoin('stock.series as s', 's.id', '=', 'l.serie_id')->leftJoin('stock.lots as t', 't.id', '=', 'l.lot_id')
@@ -223,7 +224,8 @@ class Prets
                 $piece = $this->mouvements->saisirEntree($c, [
                     'site_id' => $site->id, 'nature' => 'RETOUR_PRET', 'date_piece' => $jour->toDateString(),
                     'demandeur' => $p->agent, 'projet' => $p->projet, 'reference_externe' => $p->numero,
-                    'commentaire' => mb_substr("Retour du prêt {$p->numero} ({$p->agent}) — ".mb_strtolower(implode(', ', $etats))
+                    'commentaire' => mb_substr("Retour du prêt {$p->numero} ({$p->agent})"
+                        .($renduParId !== $p->demandeur_id ? ", rapporté par {$renduPar}" : '').' — '.mb_strtolower(implode(', ', $etats))
                         .(($x = Texte::nettoyer($d['commentaire'] ?? null)) ? " : {$x}" : ''), 0, 1000),
                     'confirmer_doublon' => true,
                     'lignes' => $entrees,
@@ -237,7 +239,8 @@ class Prets
 
             $retourId = (string) Str::uuid();
             DB::table('prets.retours')->insert(['id' => $retourId, 'pret_id' => $p->id, 'date_retour' => $jour->toDateString(),
-                'piece_entree_id' => $piece?->id, 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null), 'recu_par' => $c->id()]);
+                'piece_entree_id' => $piece?->id, 'commentaire' => Texte::nettoyer($d['commentaire'] ?? null), 'recu_par' => $c->id(),
+                'rendu_par_demandeur_id' => $renduParId, 'rendu_par' => $renduPar]);
             foreach ($saisies as $s) {
                 $l = $s['ligne'];
                 DB::table('prets.retour_lignes')->insert(['id' => (string) Str::uuid(), 'retour_id' => $retourId, 'ligne_id' => $l->id,
@@ -252,10 +255,34 @@ class Prets
             DB::table('prets.prets')->where('id', $p->id)->update(['statut' => $solde ? 'RENDU' : 'EN_COURS',
                 'clos_le' => $solde ? now() : null, 'modifie_le' => now()]);
             $this->journal->ecrire($c->id(), 'RETOUR', 'pret', $p->id, apres: ['numero' => $p->numero, 'bon_entree' => $piece?->numero,
+                'rapporte_par' => $renduPar,
                 'lignes' => array_values(array_map(fn ($s) => ($s['ligne']->serie ?? $s['ligne']->reference).' : '.self::ETATS[$s['etat']], $saisies))]);
 
             return ['retour_id' => $retourId, 'piece_id' => $piece?->id, 'bon_entree' => $piece?->numero, 'statut' => $solde ? 'RENDU' : 'EN_COURS'];
         });
+    }
+
+    /**
+     * Qui rapporte le matériel : l'emprunteur par défaut ; sinon un demandeur connu (rendu_par_demandeur_id) ou un nom saisi
+     * (rendu_par) pour quelqu'un qui n'est pas dans la liste.
+     *
+     * @return array{0: ?string, 1: string}
+     */
+    private static function renduPar(object $p, array $d): array
+    {
+        if ($id = $d['rendu_par_demandeur_id'] ?? null) {
+            $x = DB::table('socle.demandeurs')->where('id', $id)->first()
+                ?? throw ErreurMetier::regle('AGENT_INCONNU', 'La personne qui rapporte le matériel est introuvable : choisissez-la dans la liste.');
+
+            return [$x->id, mb_substr($x->nom.($x->matricule ? " ({$x->matricule})" : ''), 0, 200)];
+        }
+        if ($nom = Texte::nettoyer($d['rendu_par'] ?? null)) {
+            mb_strlen($nom) >= 3 || throw ErreurMetier::regle('RENDU_PAR', 'Indiquez le nom complet de la personne qui rapporte le matériel.');
+
+            return [null, mb_substr($nom, 0, 200)];
+        }
+
+        return [$p->demandeur_id, $p->agent];
     }
 
     /** Prêt saisi par erreur : tant que rien n'est revenu, le bon de sortie est contre-passé et le matériel revient en stock. */
@@ -400,6 +427,8 @@ class Prets
             'retours' => $retours->map(fn ($r) => [
                 'id' => $r->id, 'date_retour' => substr($r->date_retour, 0, 10), 'piece_entree_id' => $r->piece_entree_id,
                 'bon_entree' => $r->bon_entree, 'commentaire' => $r->commentaire, 'recu_par' => $r->recu_par_nom, 'cree_le' => $r->cree_le,
+                'rendu_par' => $r->rendu_par ?? $p->agent, 'rendu_par_demandeur_id' => $r->rendu_par_demandeur_id,
+                'par_emprunteur' => $r->rendu_par === null || ($r->rendu_par_demandeur_id !== null && $r->rendu_par_demandeur_id === $p->demandeur_id),
                 'lignes' => ($detailRetours->get($r->id) ?? collect())->map(fn ($x) => ['ligne_id' => $x->ligne_id, 'reference' => $x->reference,
                     'serie' => $x->serie, 'quantite' => (float) $x->quantite, 'etat' => $x->etat, 'libelle_etat' => self::ETATS[$x->etat],
                     'compteur' => $x->compteur !== null ? (float) $x->compteur : null, 'remarque' => $x->remarque])->values()->all(),

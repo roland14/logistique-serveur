@@ -70,6 +70,8 @@ class PretsController
             'lignes.*.etat' => ['required', 'in:BON,A_REVISER,EN_PANNE,PERDU'],
             'lignes.*.compteur' => ['nullable', 'numeric', 'min:0'],
             'lignes.*.remarque' => ['nullable', 'string', 'max:250'],
+            'rendu_par_demandeur_id' => ['nullable', 'uuid'],
+            'rendu_par' => ['nullable', 'string', 'max:200'],
         ]);
 
         return response()->json($this->prets->rendre(Connecte::depuis($request), $pret, $d));

@@ -117,7 +117,7 @@ class PretsTest extends TestCase
         $r2 = $this->postJson("/v1/prets/{$pret['id']}/retours", ['lignes' => [
             ['ligne_id' => $lSoudeuse['id'], 'etat' => 'A_REVISER', 'compteur' => 15890, 'remarque' => 'Électrodes usées'],
             ['ligne_id' => $lPince['id'], 'quantite' => 1, 'etat' => 'PERDU'],
-        ]], $this->gest)->assertOk()->json();
+        ], 'rendu_par' => 'Marcel Ibara'], $this->gest)->assertOk()->json();
         $this->assertSame('RENDU', $r2['statut']);
         $this->assertEquals(2, $this->stock($soudeuse->id));
         $this->assertEquals(1, $this->stock($soudeuse->id, 'QUARANTAINE'));
@@ -127,6 +127,11 @@ class PretsTest extends TestCase
         $detail = $this->getJson("/v1/prets/{$pret['id']}", $this->gest)->assertOk()->json();
         $this->assertSame('RENDU', $detail['statut']);
         $this->assertCount(2, $detail['retours']);
+        // Premier retour : rapporté par l'emprunteur ; second : par un collègue envoyé à sa place
+        $this->assertTrue($detail['retours'][0]['par_emprunteur']);
+        $this->assertSame('Marcel Ibara', $detail['retours'][1]['rendu_par']);
+        $this->assertFalse($detail['retours'][1]['par_emprunteur']);
+        $this->assertStringContainsString('rapporté par Marcel Ibara', (string) DB::table('stock.pieces')->where('id', $r2['piece_id'])->value('commentaire'));
         $this->assertEquals(15890, $detail['lignes'][0]['compteur_retour']);
         $this->assertSame('À réviser', $detail['lignes'][0]['libelle_etat']);
         $this->assertEquals(1, $detail['lignes'][1]['quantite_perdue']);
